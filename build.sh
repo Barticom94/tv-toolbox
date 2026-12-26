@@ -9,6 +9,7 @@ AJAR=$SDK/platforms/android-35/android.jar
 JDK=$(ls -d /e/Android/jdk-17*/ | head -1)
 export JAVA_HOME="$JDK" PATH="$JDK/bin:$PATH"
 PY=/c/Python314/python
+MIN=25   # Android 7.1, Fire OS 6: the 2018 Fire TV Stick 4K. Lower TVs don't trust the certificate GitHub Pages uses.
 
 cd "$ROOT"
 [ "${1:-}" != install ] || : "${TV:?set TV=<ip>:5555}"   # the TV's address is not kept in the repo; checked before the version bump
@@ -17,9 +18,10 @@ B=build; rm -rf $B; mkdir -p $B/gen $B/classes $B/dex
 
 "$BT/aapt2.exe" compile --dir res -o $B/res.zip
 "$BT/aapt2.exe" link -o $B/unsigned.apk -I "$AJAR" --manifest AndroidManifest.xml -A assets $B/res.zip \
-  --java $B/gen --min-sdk-version 28 --target-sdk-version 34 --version-code $VC --version-name "1.0.$VC" --auto-add-overlay
+  --java $B/gen --min-sdk-version $MIN --target-sdk-version 34 --version-code $VC --version-name "1.0.$VC" --auto-add-overlay
 javac --release 11 -encoding UTF-8 -Xlint:-options -classpath "$AJAR" -d $B/classes $(find src $B/gen -name '*.java')
-"$BT/d8.bat" --release --min-api 28 --lib "$AJAR" --output $B/dex $(find $B/classes -name '*.class')
+$PY tools/check_api.py "$JDK/bin/javap" "$(cygpath -m "$SDK/platforms/android-35/data/api-versions.xml")" $B/classes $MIN
+"$BT/d8.bat" --release --min-api $MIN --lib "$AJAR" --output $B/dex $(find $B/classes -name '*.class')
 $PY -c "import sys,zipfile; z=zipfile.ZipFile(sys.argv[1],'a',zipfile.ZIP_DEFLATED); z.write(sys.argv[2],'classes.dex'); z.close()" \
   "$ROOT/$B/unsigned.apk" "$ROOT/$B/dex/classes.dex"
 "$BT/zipalign.exe" -p -f 4 $B/unsigned.apk $B/aligned.apk

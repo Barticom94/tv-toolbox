@@ -11,6 +11,7 @@ import android.net.NetworkCapabilities;
 import android.net.RouteInfo;
 import android.net.wifi.WifiInfo;
 import android.net.wifi.WifiManager;
+import android.os.Build;
 import android.os.SystemClock;
 import android.util.Log;
 
@@ -399,10 +400,11 @@ public class Health {
                     : baseCaps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ? "wifi" : "other";
             JSONArray dns = new JSONArray();
             if (lp != null) for (InetAddress a : lp.getDnsServers()) dns.put(a.getHostAddress());
+            boolean pdns = lp != null && Build.VERSION.SDK_INT >= 28;    // private DNS is new in Android 9
             String gw = gateway(base == null ? null : cm.getLinkProperties(base));
             JSONObject o = new JSONObject().put("type", type).put("vpn", vpn).put("wifi", "wifi".equals(type) ? nz(wifi()) : JSONObject.NULL).put("dns", dns)
-                    .put("privateDns", new JSONObject().put("active", lp != null && lp.isPrivateDnsActive())
-                            .put("name", nz(lp == null ? null : lp.getPrivateDnsServerName())))
+                    .put("privateDns", new JSONObject().put("active", pdns && lp.isPrivateDnsActive())
+                            .put("name", nz(pdns ? lp.getPrivateDnsServerName() : null)))
                     .put("gateway", nz(gw));
             o.put("ping", new JSONObject().put("gateway", nz(ping(gw))).put("internet", nz(ping("1.1.1.1"))));
             Double mbps = null;

@@ -273,7 +273,7 @@ public class MainActivity extends Activity {
                 PackageManager pm = getPackageManager();
                 JSONObject o = new JSONObject().put("sdk", Build.VERSION.SDK_INT).put("abis", new JSONArray(Build.SUPPORTED_ABIS))
                         .put("fireTv", pm.hasSystemFeature("amazon.hardware.fire_tv"))
-                        .put("canInstall", pm.canRequestPackageInstalls())
+                        .put("canInstall", Build.VERSION.SDK_INT < 26 || pm.canRequestPackageInstalls())   // before 8 one switch covers every app, and it was on to install us
                         .put("healthFile", health.file() != null)
                         .put("self", getPackageName())
                         .put("version", pm.getPackageInfo(getPackageName(), 0).versionName);

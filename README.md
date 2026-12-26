@@ -8,6 +8,8 @@ On the TV, open Downloader and type the code **4236218**. Or type the full addre
 
     https://github.com/Barticom94/tv-toolbox/releases/download/toolbox/tv-toolbox.apk
 
+It needs Android 7.1 or newer, so every Fire TV on Fire OS 6, 7 or 8 (the 2018 Fire TV Stick 4K included). Sticks on Fire OS 5 (2nd Gen, 2016, and older) and on Vega OS (4K Select, HD 2026, 4K 3rd Gen 2026) can't run it.
+
 Both always serve the newest TV Toolbox. The code is an AFTVnews short link (aftv.news/4236218) to that address.
 
 ## Adding an app

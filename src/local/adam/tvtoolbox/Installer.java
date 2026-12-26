@@ -200,8 +200,8 @@ public class Installer {
         if (!j.sha.equals(String.format("%064x", new BigInteger(1, md.digest())))) return false;
         PackageManager pm = a.getPackageManager();
         String path = j.apk.getPath();
-        PackageInfo p = pm.getPackageArchiveInfo(path, PackageManager.GET_SIGNING_CERTIFICATES);
-        Signature[] s = p != null && p.signingInfo != null ? p.signingInfo.getApkContentsSigners() : null;
+        PackageInfo p = pm.getPackageArchiveInfo(path, Store.SIGNERS);
+        Signature[] s = p == null ? null : Store.signers(p);
         if (s == null) {                                    // API 28 leaves signingInfo empty for archives
             p = pm.getPackageArchiveInfo(path, PackageManager.GET_SIGNATURES);
             s = p == null ? null : p.signatures;
@@ -227,7 +227,7 @@ public class Installer {
                     s.fsync(o);
                 }
                 s.commit(PendingIntent.getBroadcast(a, 0, new Intent(a, Result.class),
-                        PendingIntent.FLAG_MUTABLE | PendingIntent.FLAG_UPDATE_CURRENT).getIntentSender());
+                        (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0) | PendingIntent.FLAG_UPDATE_CURRENT).getIntentSender());
                 committed = true;
             }
         } catch (Exception e) {
@@ -290,7 +290,7 @@ public class Installer {
     /** The fallback screen gives no result, so read what it left: this version or newer, from the catalogue's signer. */
     private boolean installedNow(Job j) {
         try {
-            return a.getPackageManager().getPackageInfo(j.pkg, 0).getLongVersionCode() >= j.code && j.signer.equalsIgnoreCase(store.installedSigner(j.pkg));
+            return Store.code(a.getPackageManager().getPackageInfo(j.pkg, 0)) >= j.code && j.signer.equalsIgnoreCase(store.installedSigner(j.pkg));
         } catch (PackageManager.NameNotFoundException e) { return false; }
     }
 

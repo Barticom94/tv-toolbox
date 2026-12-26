@@ -5,7 +5,7 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.Signature;
-import android.content.pm.SigningInfo;
+import android.os.Build;
 
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -29,6 +29,9 @@ import java.util.function.Consumer;
  *  re-serialised with org.json (the raw response never reaches the page), and answered together with the install state
  *  of every package it names. */
 public class Store {
+    /** What getPackageInfo needs for signers(): signingInfo is new in Android 9, older TVs (Fire OS 6) have only signatures. */
+    @SuppressWarnings("deprecation")
+    static final int SIGNERS = Build.VERSION.SDK_INT >= 28 ? PackageManager.GET_SIGNING_CERTIFICATES : PackageManager.GET_SIGNATURES;
     static final String CATALOG_URL = "https://barticom94.github.io/tv-toolbox/catalog.json";
     static final long FRESH_MS = 60 * 1000;                 // Pages clears its edge cache on each deploy, so this is a store change's whole wait
     static final int MAX_BYTES = 8 << 20;                   // the catalogue is a few KB; anything this big is not ours
@@ -89,7 +92,7 @@ public class Store {
 
     /** Lowercase hex SHA-256 of the installed package's signing certificate, or null when it is not installed. */
     public String installedSigner(String pkg) {
-        try { return signer(c.getPackageManager().getPackageInfo(pkg, PackageManager.GET_SIGNING_CERTIFICATES)); }
+        try { return signer(c.getPackageManager().getPackageInfo(pkg, SIGNERS)); }
         catch (PackageManager.NameNotFoundException e) { return null; }
     }
 
@@ -101,9 +104,18 @@ public class Store {
         } catch (java.security.NoSuchAlgorithmException e) { throw new IllegalStateException(e); }   // SHA-256 is always present
     }
 
+    /** The signing certificates of a PackageInfo read with SIGNERS, or null. */
+    @SuppressWarnings("deprecation")
+    static Signature[] signers(PackageInfo pi) {
+        if (Build.VERSION.SDK_INT < 28) return pi.signatures;
+        return pi.signingInfo == null ? null : pi.signingInfo.getApkContentsSigners();
+    }
+
+    @SuppressWarnings("deprecation")
+    static long code(PackageInfo pi) { return Build.VERSION.SDK_INT >= 28 ? pi.getLongVersionCode() : pi.versionCode; }
+
     private static String signer(PackageInfo pi) {
-        SigningInfo si = pi.signingInfo;
-        Signature[] s = si == null ? null : si.getApkContentsSigners();
+        Signature[] s = signers(pi);
         return s == null || s.length == 0 ? "" : sha256Hex(s[0].toByteArray());
     }
 
@@ -113,8 +125,8 @@ public class Store {
         JSONObject out = new JSONObject();
         for (String pkg : packages(cat)) {
             try {
-                PackageInfo pi = pm.getPackageInfo(pkg, PackageManager.GET_SIGNING_CERTIFICATES);
-                out.put(pkg, new JSONObject().put("code", pi.getLongVersionCode()).put("name", pi.versionName == null ? "" : pi.versionName)
+                PackageInfo pi = pm.getPackageInfo(pkg, SIGNERS);
+                out.put(pkg, new JSONObject().put("code", code(pi)).put("name", pi.versionName == null ? "" : pi.versionName)
                         .put("enabled", pi.applicationInfo.enabled).put("signer", signer(pi))
                         .put("launch", pm.getLeanbackLaunchIntentForPackage(pkg) != null || pm.getLaunchIntentForPackage(pkg) != null));
             } catch (PackageManager.NameNotFoundException e) { /* not installed: left out */ }
