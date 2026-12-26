@@ -163,6 +163,8 @@
   // An item: { key, id (its queue id), name, blurb or steps, icon / glyph / art (several icons), color, look, ok, extra: [{key, text, fn}] }.
   // look: { act (falsy: OK does nothing), text (the button), detail (shown instead of the blurb), word (under the tile) }.
 
+  function press(b) { b.classList.remove('press'); void b.offsetWidth; b.classList.add('press'); }
+
   class Shelf {
     constructor(root) {
       this.root = root;
@@ -206,10 +208,10 @@
 
     /** OK on an item: its button gives a little, then it acts. */
     go(key) {
-      const it = this.item(key), s = it && statusOf(it), run = s && s.act && (s.instead || it.ok), b = this.primary;
+      const it = this.item(key), s = it && statusOf(it), run = s && s.act && (s.instead || it.ok);
       if (!run) return;
-      if (b) { b.classList.remove('press'); void b.offsetWidth; b.classList.add('press'); }
       run();
+      if (this.sel === key && this.primary) press(this.primary);   // after: acting can redraw the button
     }
 
     paint(it) {
@@ -309,7 +311,7 @@
     const fire = !!device.fireTv, about = !fire && device.devOptions === false;   // Google TV hides the switch until then
     return { key: where + ':allow', name: 'Allow installs', glyph: 'allow',
       steps: fire ? ['My Fire TV › About: press the device name 7 times', 'My Fire TV › Developer options › Install unknown apps', 'Turn on TV Toolbox']
-        : about ? ['System › About', 'Press Android TV OS build 7 times', 'Come back here'] : ['Turn on TV Toolbox'],
+        : about ? ['System › About', 'Press Android TV OS build 7 times', 'Come back here'] : cantOpen.allow ? ['Apps › Security and restrictions › Unknown sources', 'Turn on TV Toolbox'] : ['Turn on TV Toolbox'],
       look: { act: 'settings', text: 'Open Settings', word: 'Do this first', detail: cantOpen.allow },
       ok: () => { if (!(about ? TV.openAbout() : TV.openInstallSettings())) { cantOpen.allow = BY_HAND; render(); } } };
   }
@@ -502,7 +504,7 @@
         }
         return false;
       }
-      if (cmd === 'ok') { if (focusables().includes(focused)) focused.click(); }
+      if (cmd === 'ok') { if (focusables().includes(focused)) { if (/\b(pill|row)\b/.test(focused.className)) press(focused); focused.click(); } }
       else move(cmd);
       return false;
     },

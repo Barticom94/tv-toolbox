@@ -8,7 +8,7 @@
   // Health rows land as each check finishes; they are shown in this order so they don't jump about between runs.
   const KIND = { 'nuvio-app': 0, service: 1, yours: 2 };
   const BUILT_IN = ['Nuvio app', 'Nuvio sign-in', 'Nuvio sync', 'TorBox', 'TorBox (independent monitor)', 'Cinemeta (independent monitor)'];
-  const DNS = { ok: 'OK', blocked: 'Pi-hole (or your ISP) is blocking it', failed: "can't be found" };
+  const DNS = { blocked: 'Blocked by Pi-hole or your ISP.', failed: "Can't be found." };
   const PKG = /^[A-Za-z0-9_.]+$/;
 
   let kit, view = 'home', expiry = null, expiryBusy = false, expiryNote = null;   // expiry: true once the approval never expires
@@ -118,20 +118,22 @@
       g.value = used;
       left.append(el('p', 'big', `${size(used)} of ${size(m.total)} in use`), g);
     }
-    bar.append(busyButton('Close other apps', 'close', closeApps, mem.busy), kit.button('Keep some open', 'keep', null, () => open('keep')));
+    bar.append(busyButton('Close other apps', 'close', closeApps, mem.busy), kit.button('Keep open', 'keep', null, () => open('keep')));
     left.append(bar);
-    if (mem.result) left.append(el('p', 'big', mem.result));
+    if (mem.result) left.append(el('p', 'chip', mem.result));
     right.append(el('h3', 'title', 'Using the most memory'));
     if (m) {
       const top = m.ok ? Tools.topMemory(m.text, 8) : [];
       if (!top.length) right.append(el('p', 'note', why(m)));
+      const panel = el('div', 'panel');
+      if (top.length) right.append(panel);
       top.forEach(p => {
         const pkg = p.name.split(':')[0], r = row(kit.label(pkg), size(p.kb * 1024));
         // never a VPN app: stopping it drops the connection; nor an app with an accessibility service on (force-stopping
         // Projectivy switches off its Home override); nor any app while either list is unknown
         const acc = a11y(), stoppable = mem.apps && mem.apps.includes(pkg) && pkg !== self() && mem.vpn && acc && !mem.vpn.includes(pkg) && !acc.includes(pkg);
         if (stoppable) r.append(busyButton('Stop', 'stop:' + p.name, () => stopOne(pkg), mem.busy));
-        right.append(r);
+        panel.append(r);
       });
     }
     return [heading('Free up memory', null, !m), columns(left, right)];   // meminfo takes ~8.5 s on a TV
@@ -141,7 +143,7 @@
     const out = [heading('Keep open', null, !mem.info)];
     if (!mem.info) return out;
     if (!mem.apps) return out.concat(el('p', 'note', mem.appsFail));
-    const grid = el('div', 'grid two');
+    const grid = el('div', 'panel');
     mem.apps.filter(p => p !== self()).sort().forEach(p => {
       grid.append(toggle('keep:' + p, kit.label(p), null, mem.keep.includes(p), () => setKeep(p)));
     });
@@ -154,18 +156,20 @@
     bar.append(kit.button('Restart TV', 'restart', null, () => kit.ask('Restart the TV now?', 'Restart', () => tool('reboot'))),
                busyButton('Clear all app caches', 'trim', () => clean('trimCaches'), tidy.busy));
     top.append(bar);
-    if (tidy.result) top.append(el('p', 'big', tidy.result));
+    if (tidy.result) top.append(el('p', 'chip', tidy.result));
     out.push(top);
     if (!d) return out;
-    if (d.ok) out.push(el('p', 'big', `Free space: ${size(d.free)}`));
+    if (d.ok) out[0].append(el('p', 'chip', `${size(d.free)} free`));
+    const panel = el('div', 'panel');
     out.push(el('h3', 'title', 'Biggest apps'));
     const apps = d.ok ? Tools.lessCleared(Tools.appSizes(d.text), tidy.cleared).slice(0, 6) : [], each = kit.device().sdk >= 34;
     if (!apps.length) out.push(el('p', 'note', why(d)));
     apps.forEach(a => {
       const cache = a.cache >= 1e6, r = row(kit.label(a.pkg), size(a.total), cache ? 'Cache ' + size(a.cache) : null);
       if (each && cache) r.append(busyButton('Clear cache', 'cache:' + a.pkg, () => clean('clearCache', a.pkg), tidy.busy));
-      out.push(r);
+      panel.append(r);
     });
+    if (apps.length) out.push(panel);
     return out;
   }
 
@@ -173,12 +177,12 @@
     const order = BUILT_IN.concat(health.checks.map(c => c.name));
     const bad = r => health.running ? 0 : { red: 0, amber: 1, grey: 2, green: 3 }[Tools.rowState(r)];   // problems first, once every row is in
     const rank = r => bad(r) * 1e5 + (KIND[r.kind] !== undefined ? KIND[r.kind] : 3) * 1e3 + (order.indexOf(r.name) + 1 || 999);
-    const grid = el('div', 'grid two');
+    const grid = el('div', 'panel');
     health.rows.slice().sort((a, b) => rank(a) - rank(b)).forEach(r => grid.append(checkRow(r)));
     if (health.file) grid.append(mark('grey', health.file === 'missing' ? 'Your checks file is missing.' : "Your checks file can't be read."));
     const out = [heading('Nuvio check', kit.button('Check again', 'again', null, runHealth), health.running), grid];
-    const n = health.rows.filter(r => /red|amber/.test(Tools.rowState(r))).length;
-    if (!health.running && health.rows.length) out[0].append(el('p', 'chip', n ? `${n} problem${n === 1 ? '' : 's'}` : 'All working'));
+    const count = s => health.rows.filter(r => Tools.rowState(r) === s).length, red = count('red'), odd = count('grey') + (health.file ? 1 : 0);
+    if (!health.running && !health.error && health.rows.length) out[0].append(el('p', 'chip', red ? `${red} not working` : odd ? `${odd} not checked` : 'All working'));
     return health.error ? out.concat(el('p', 'note', health.error)) : out;
   }
 
@@ -187,7 +191,8 @@
     // No time for the app row (nothing is fetched) or for no answer (the time is just the timeout; blame says "No answer").
     if (r.kind !== 'nuvio-app' && r.code !== 0 && r.ms > 0) box.firstChild.append(el('span', 'ms', `${Math.round(r.ms)} ms`));
     const aio = r.kind === 'yours' && health.checks.some(c => c.name === r.name && c.type === 'aiostreams') ? Tools.aioMessage(r.code) : null;
-    [r.host, Tools.blame(r), aio, r.detail].forEach(t => { if (t) box.append(el('p', 'sub', t)); });   // Java sends the host, never the URL
+    const say = [Tools.blame(r), aio, r.detail].filter(Boolean).join(' ');   // a working check needs no words
+    if (say) box.append(el('p', 'sub', say));
     return box;
   }
 
@@ -197,27 +202,33 @@
     if (!n) return out;
     if (typeof n !== 'object' || n.ok === false) return out.concat(el('p', 'note', why(n)));
     if (n.error) return out.concat(el('p', 'note', 'The network check failed. Try again.'));   // the check broke, not the network
-    const facts = el('div', 'facts'), dns = el('div');
-    netLines(n).forEach(t => facts.append(el('p', null, t)));
+    const facts = el('div', 'panel facts'), dns = el('div', 'panel');
+    netLines(n).forEach(t => { const i = t.indexOf(': '); facts.append(i < 0 ? row(t, '') : row(t.slice(0, i), t.slice(i + 2))); });
+    let fine = 0;
     (Array.isArray(n.lookups) ? n.lookups : []).forEach(l => {
       const v = Tools.dnsVerdict(l.system, l.doh);
-      dns.append(mark(v === 'ok' ? 'green' : 'red', `${l.host}: ${DNS[v]}`));
+      if (v === 'ok') { fine++; return; }
+      const box = mark('red', l.host);
+      box.append(el('p', 'sub', DNS[v]));
+      dns.append(box);
     });
+    if (fine) dns.append(mark('green', dns.children.length ? `${fine} other sites reachable` : `All ${fine} sites reachable`));
     return out.concat(columns(facts, dns));
   }
 
   function netLines(n) {
     const ping = text => { const v = Tools.pingAvg(text); return v === null ? 'no answer' : (v < 10 ? v.toFixed(1) : Math.round(v)) + ' ms'; };
     const w = n.wifi || {}, p = n.ping || {}, dns = n.privateDns || {};
-    const wifi = 'Wi-Fi' + (w.mbps > 0 ? `, ${w.mbps} Mb/s` : '') + (w.rssi > -127 && w.rssi < 0 ? `, signal ${w.rssi} dBm` : '');   // -1 / -127: unknown
+    const wifi = 'Wi-Fi' + (w.mbps > 0 ? `, ${w.mbps} Mb/s` : '');
     return [
       'Connection: ' + (n.type === 'ethernet' ? 'Wired' : n.type === 'wifi' ? wifi : 'Other') + (n.vpn === true ? ', through a VPN' : ''),
+      n.type === 'wifi' && w.rssi > -127 && w.rssi < 0 ? `Wi-Fi signal: ${w.rssi} dBm` : null,   // -1 / -127: unknown
       'Router ping: ' + ping(p.gateway),
       'Internet ping: ' + ping(p.internet),
       'Download speed: ' + (typeof n.speedMbps === 'number' ? Math.round(n.speedMbps) + ' Mb/s' : 'no answer'),
       'DNS servers: ' + (Array.isArray(n.dns) && n.dns.length ? n.dns.join(', ') : 'none found'),
       'Private DNS: ' + (dns.active ? 'on' + (dns.name ? ', ' + dns.name : '') : 'off'),
-    ].concat(n.vpn === true ? "DNS comes from the VPN while it's on." : []);
+    ].concat(n.vpn === true ? "DNS comes from the VPN while it's on." : []).filter(Boolean);
   }
 
   // ---- what each screen does ----
@@ -316,7 +327,7 @@
     draw();
     const r = await tool(name, pkg), trim = name === 'trimCaches';
     if (r.ok && (trim || /Success/.test(r.text))) tidy.cleared.push(trim ? '*' : pkg);   // pm clear prints Success, or why not
-    tidy.result = !r.ok ? why(r) : trim ? `Free space: ${size(r.before)} → ${size(r.after)}` : null;
+    tidy.result = !r.ok ? why(r) : trim ? `Freed ${size(Math.max(0, r.after - r.before))}` : null;
     tidy.disk = await tool('diskstats');
     tidy.busy = false;
     draw();

@@ -150,12 +150,17 @@ main { flex: 1; min-height: 0; position: relative; }
 .act, .size, .row .sub { flex: none; margin-left: 1.6rem; font-size: 1.75rem; white-space: nowrap; }
 .act, .size { font-weight: 700; }
 .sub { font-size: 1.6rem; color: var(--soft); }
+.panel { border-radius: 1.6rem; background: var(--glass); overflow: hidden; }
+.panel > * { margin: 0; border-radius: 0; background: none; }
+.panel > * + * { border-top: .1rem solid rgba(255, 255, 255, .1); }
+.facts .name { flex: 0 1 auto; white-space: normal; }
+.facts .size { flex: 1; min-width: 0; text-align: right; white-space: normal; }
+.view .chip { display: inline-block; margin-bottom: 1.2rem; }
+.view .head .chip { margin-bottom: 0; }
 .row .pill { height: 3.6rem; margin: 0 -.9rem 0 1.4rem; padding: 0 1.6rem; font-size: 1.7rem; }
-.two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-column-gap: 1.4rem; }
 
-.facts p { padding: .9rem 1.6rem; margin-bottom: .6rem; border-radius: 1.4rem; background: var(--glass); font-size: 1.9rem; font-weight: 600; }
 /* the mark's shape differs as well as its colour: mint circle, cream diamond, coral square, white ring */
-.check { box-sizing: border-box; padding: 1rem 1.6rem; margin-bottom: .6rem; border-radius: 1.4rem; background: var(--glass); }
+.check { box-sizing: border-box; padding: 1rem 1.6rem; }
 .check .name { min-width: 0; font-size: 1.8rem; font-weight: 700; overflow-wrap: anywhere; word-break: break-word; }
 .check .sub { padding-left: 2.8rem; }
 .line { display: flex; align-items: center; }
