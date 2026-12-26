@@ -504,7 +504,11 @@
         }
         return false;
       }
-      if (cmd === 'ok') { if (focusables().includes(focused)) { if (/\b(pill|row)\b/.test(focused.className)) press(focused); focused.click(); } }
+      if (cmd === 'ok') { if (focusables().includes(focused)) {
+        const key = focused.dataset.key;
+        focused.click();
+        if (focused && focused.dataset.key === key && /\b(pill|row)\b/.test(focused.className)) press(focused);   // after: acting can redraw it
+      } }
       else move(cmd);
       return false;
     },

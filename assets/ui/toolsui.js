@@ -181,8 +181,9 @@
     health.rows.slice().sort((a, b) => rank(a) - rank(b)).forEach(r => grid.append(checkRow(r)));
     if (health.file) grid.append(mark('grey', health.file === 'missing' ? 'Your checks file is missing.' : "Your checks file can't be read."));
     const out = [heading('Nuvio check', kit.button('Check again', 'again', null, runHealth), health.running), grid];
-    const count = s => health.rows.filter(r => Tools.rowState(r) === s).length, red = count('red'), odd = count('grey') + (health.file ? 1 : 0);
-    if (!health.running && !health.error && health.rows.length) out[0].append(el('p', 'chip', red ? `${red} not working` : odd ? `${odd} not checked` : 'All working'));
+    const count = s => health.rows.filter(r => Tools.rowState(r) === s).length, red = count('red'), odd = count('grey') + (health.file ? 1 : 0),
+      slow = health.rows.filter(r => r.kind !== 'nuvio-app' && Tools.rowState(r) === 'amber').length;   // the app's row is amber for a newer version
+    if (!health.running && !health.error && health.rows.length) out[0].append(el('p', 'chip', red ? `${red} not working` : slow ? `${slow} slow or degraded` : odd ? `${odd} not checked` : 'All working'));
     return health.error ? out.concat(el('p', 'note', health.error)) : out;
   }
 
