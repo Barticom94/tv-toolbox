@@ -103,7 +103,7 @@
     const todo = apps.filter(s => s.state === 'todo').map(s => s.card.entry.name);
     const left = { apps: todo.length, settings: steps.filter(s => s.kind !== 'app' && ['todo', 'waiting', 'reinstall'].includes(s.state)).length };
     const has = k => steps.some(s => s.key === k && ['todo', 'waiting', 'reinstall'].includes(s.state));
-    const list2 = todo.length ? todo : [has('setup:home') && 'Home screen', has('setup:animations') && 'faster animations'].filter(Boolean);
+    const list2 = todo.length ? todo : [has('setup:home') && 'Home screen', has('setup:animations') && 'faster menus'].filter(Boolean);
     const text = list2.length > 1 ? list2.slice(0, -1).join(', ') + ' and ' + list2[list2.length - 1] : list2[0] || '';
     return { steps, left, blurb: text ? (todo.length ? text : text[0].toUpperCase() + text.slice(1)) + '.' : '' };
   }

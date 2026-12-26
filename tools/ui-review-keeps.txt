@@ -1,0 +1,12 @@
+# TV Toolbox runs only on 16:9 TVs (960x540 CSS px at 2x, 1rem = 1% of the width), worked with a remote. The checker's 390 px
+# phone render never happens, so sizes there are the TV's shrunk to 41%. On the TV the smallest text is 14.4 px and buttons are 46 px tall.
+tap-target-small=false positive: no phone or touch use; on the TV every control is 34 px or more and is reached with the remote
+tiny-text=false positive: measured at a phone width this app never has; the smallest text on the TV is 14.4 px
+poster-heading=The name of the app you are on, read from a sofa three metres away; it is what a relative checks before pressing OK
+accent-count=The room colours are data: one per app, set in apps.json, so the screen says which app you are on; amber alone marks the action
+default-purple@#2f3c9e=Telly's own logo is this periwinkle blue; the room takes each app's brand colour so the screen says which app you are on
+subtitle@dialog-sub=The one fact needed before saying yes: swapping or reinstalling loses the app's settings and sign-ins
+eyebrow@about-tools=Shown only on Adam's TV while USB debugging is off: says why the Tools tab is missing
+status-badge@span.mark=The result of each check the user just ran; it changes per run and a red one names whose problem it is
+card-grid=Each row is one record (an app, a check) in a scrolling list the user scans
+tap-target-tiny=false positive: no phone or touch use; on the TV these buttons are 35 px tall, one per row, and reached with the remote

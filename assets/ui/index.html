@@ -7,17 +7,19 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<div id="room" aria-hidden="true"><div></div><div></div></div>
 <header>
   <h1><img src="toolbox.svg" alt="">TV Toolbox</h1>
+  <p id="offline" class="chip" hidden></p>
   <nav id="tabs"><button class="tab f on" data-tab="apps">Apps</button><button class="tab f" data-tab="tools" hidden>Tools</button><button class="tab f" data-tab="about">About</button></nav>
 </header>
 <main>
-  <section id="apps" class="page"></section>
-  <section id="tools" class="page" hidden></section>
-  <section id="setup" class="page" hidden></section>
+  <section id="apps" class="page stack"></section>
+  <section id="tools" class="page" hidden><div id="tools-home" class="stack"></div><div id="tools-view" class="view" hidden></div></section>
+  <section id="setup" class="page stack" hidden></section>
   <section id="about" class="page" hidden>
     <h2 id="about-name">TV Toolbox</h2>
-    <p id="about-tools" class="note" hidden>Tools need USB debugging allowed.</p>
+    <p id="about-tools" class="chip" hidden>Tools need USB debugging</p>
     <div id="licences">
       <h3>Atkinson Hyperlegible Next</h3>
       <pre>Copyright 2020-2024 The Atkinson Hyperlegible Next Project Authors (https://github.com/googlefonts/atkinson-hyperlegible-next)
@@ -146,7 +148,8 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.</pre>
 </main>
 <div id="dialog" hidden>
   <div class="box">
-    <p id="dialog-text"></p>
+    <h2 id="dialog-text"></h2>
+    <p id="dialog-sub"></p>
     <div class="buttons"><button id="dialog-yes" class="pill f"></button><button id="dialog-no" class="pill f"></button></div>
   </div>
 </div>
@@ -154,6 +157,5 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.</pre>
 <script src="tools.js"></script>
 <script src="toolsui.js"></script>
 <script src="app.js"></script>
-<script src="room.js"></script>
 </body>
 </html>

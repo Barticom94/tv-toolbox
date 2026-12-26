@@ -31,17 +31,18 @@
     sha256: 'c'.repeat(64), versionCode, versionName }] }, more);
   const ICON = id => `https://barticom94.github.io/tv-toolbox/icons/${id}.png`;
   const apps = [
-    entry('nuvio', 'Nuvio', 'Films, series and live TV.', 'com.nuvio.tv', '1.0.0', 1062, { icon: ICON('nuvio'), setup: true }),
+    entry('nuvio', 'Nuvio', 'Films, series and live TV.', 'com.nuvio.tv', '1.0.0', 1062, { icon: ICON('nuvio'), color: '#07535C', setup: true }),
     entry('smarttube', 'SmartTube', 'YouTube without the ads.', 'org.smarttube.stable', '32.68', 2168,
-      { icon: ICON('smarttube'), replaces: ['com.teamsmart.videomanager.tv', 'com.liskovsoft.smarttubetv.beta'] }),
-    entry('snug', 'Snug', 'Live sport and sports channels.', 'local.adam.streamedtv', '1.0.40', 40, { icon: ICON('snug'), setup: true }),
-    entry('telly', 'Telly', 'Live UK TV with a Sky-style guide.', 'local.adam.telly', '1.0.2', 2, { icon: ICON('telly'), setup: true }),
+      { icon: ICON('smarttube'), color: '#780F16', replaces: ['com.teamsmart.videomanager.tv', 'com.liskovsoft.smarttubetv.beta'] }),
+    entry('snug', 'Snug', 'Live sport and sports channels.', 'local.adam.streamedtv', '1.0.40', 40, { icon: ICON('snug'), color: '#5B1B49', setup: true }),
+    entry('telly', 'Telly', 'Live UK TV with a Sky-style guide.', 'local.adam.telly', '1.0.2', 2, { icon: ICON('telly'), color: '#2F3C9E', setup: true }),
     entry('songsterr-tv', 'Songsterr TV', 'Guitar tabs that scroll along with the song.', 'local.adam.tabremote', '0.1.35', 35,
-      { icon: ICON('songsterr-tv') }),
-    entry('projectivy', 'Projectivy', 'A simpler home screen with just your apps.', 'com.spocky.projengmenu', '4.72', 472, { icon: ICON('projectivy'), setup: true }),
+      { icon: ICON('songsterr-tv'), color: '#084E80' }),
+    entry('projectivy', 'Projectivy', 'A simpler home screen with just your apps.', 'com.spocky.projengmenu', '4.72', 472, { icon: ICON('projectivy'), color: '#8F3208', setup: true }),
+    entry('just-player', 'Just Player', "Video player for Nuvio's External setting.", 'com.brouken.player', '0.220', 220, { icon: ICON('just-player'), color: '#0A5230' }),
     entry('example-off', 'Example Radio', 'A made-up app that is turned off.', 'com.example.radio', '2.0', 20),
     entry('example-new', 'Example Games', 'A made-up app that needs a newer TV.', 'com.example.games', '5.1', 51, { minSdk: 35 }),
-    entry('nuvio-beta', 'Nuvio (beta)', "Nuvio's newest test build.", 'com.nuvio.tv', '1.1.0-beta.9', 1080, { hidden: true, icon: ICON('nuvio-beta') }),
+    entry('nuvio-beta', 'Nuvio (beta)', "Nuvio's newest test build.", 'com.nuvio.tv', '1.1.0-beta.9', 1080, { hidden: true, icon: ICON('nuvio-beta'), color: '#0A3F46' }),
     entry('toolbox', 'TV Toolbox', 'The toolbox itself.', SELF, '1.0.20', 20, { hidden: true, icon: ICON('toolbox') }),
   ];
   const inst = (name, code, more) => Object.assign({ code, name, enabled: true, signer: SIGNER, launch: true }, more);

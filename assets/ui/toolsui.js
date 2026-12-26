@@ -1,10 +1,10 @@
-// The Tools tab: four tools and the approval switch as rows, and a screen for each tool. tools.js decides what the TV's answers
+// The Tools tab: a shelf of four tools and the approval switch, and a screen for each tool. tools.js decides what the TV's answers
 // mean; this file draws them and runs the steps. app.js keeps the focus and the dialog and hands them over in init().
 // Strict CSP: no inline style or handlers. Shell output, package names and check names only go in through textContent.
 (function () {
   const FAIL = "Couldn't read the details.", CHECKING = 'Checking…', NO_ANSWER = Tools.NO_ANSWER;
-  const NOTE = 'Closed apps take longer to open next time.';
-  const TILES = [['health', 'Nuvio health check'], ['memory', 'Free up memory'], ['network', 'Network check'], ['tidy', 'Restart and tidy']];
+    const TILES = [['health', 'Nuvio check', 'Is every part of Nuvio up?', 'Check'], ['memory', 'Free up memory', 'Close the apps running in the background.', 'Open'],
+    ['network', 'Network check', 'Speed, router and blocked sites. Takes up to a minute.', 'Check'], ['tidy', 'Restart and tidy', 'Restart the TV, or clear out app caches.', 'Open']];
   // Health rows land as each check finishes; they are shown in this order so they don't jump about between runs.
   const KIND = { 'nuvio-app': 0, service: 1, yours: 2 };
   const BUILT_IN = ['Nuvio app', 'Nuvio sign-in', 'Nuvio sync', 'TorBox', 'TorBox (independent monitor)', 'Cinemeta (independent monitor)'];
@@ -43,7 +43,8 @@
   const el = (tag, cls, text) => kit.el(tag, cls, text);
 
   function draw(key) {
-    kit.draw({ home, memory, keep: keepScreen, tidy: tidyScreen, health: healthScreen, network: networkScreen }[view](), key);
+    if (view === 'home') { kit.shelf(home(), key); return; }
+    kit.draw({ memory, keep: keepScreen, tidy: tidyScreen, health: healthScreen, network: networkScreen }[view](), key);
   }
 
   function heading(title, again, running, note) {
@@ -104,9 +105,9 @@
   }
 
   function home() {
-    const sw = toggle('expiry', 'Never expire USB debugging', expiryNote || (expiry ? null : 'Otherwise the TV asks again after 7 days.'), !!expiry, stopExpiry);
-    sw.classList.add('apart');
-    return TILES.map(t => line('tile:' + t[0], t[1], null, null, () => open(t[0]))).concat(sw);
+    return TILES.map(t => ({ key: 'tile:' + t[0], name: t[1], glyph: t[0], blurb: t[2], look: { act: 'open', text: t[3], word: '' }, ok: () => open(t[0]) }))
+      .concat({ key: 'expiry', name: 'Stay approved', glyph: 'usb', blurb: expiry ? 'USB debugging stays approved.' : 'Without this, the TV asks again after 7 days.',
+        look: { act: !expiry, text: expiry ? 'On' : 'Turn on', detail: expiryNote, word: expiry ? 'On' : 'Off' }, ok: stopExpiry });
   }
 
   function memory() {
@@ -120,13 +121,12 @@
     bar.append(busyButton('Close background apps', 'close', closeApps, mem.busy), kit.button('Never close', 'keep', null, () => open('keep')));
     left.append(bar);
     if (mem.result) left.append(el('p', 'big', mem.result));
-    left.append(el('p', 'note', NOTE));
     right.append(el('h3', 'title', 'Using the most memory'));
     if (m) {
       const top = m.ok ? Tools.topMemory(m.text, 8) : [];
       if (!top.length) right.append(el('p', 'note', why(m)));
       top.forEach(p => {
-        const pkg = p.name.split(':')[0], r = row(p.name, size(p.kb * 1024));
+        const pkg = p.name.split(':')[0], r = row(p.name === pkg ? kit.label(pkg) : p.name, size(p.kb * 1024));
         // never a VPN app: stopping it drops the connection; nor an app with an accessibility service on (force-stopping
         // Projectivy switches off its Home override); nor any app while either list is unknown
         const acc = a11y(), stoppable = mem.apps && mem.apps.includes(pkg) && pkg !== self() && mem.vpn && acc && !mem.vpn.includes(pkg) && !acc.includes(pkg);
@@ -143,7 +143,7 @@
     if (!mem.apps) return out.concat(el('p', 'note', mem.appsFail));
     const grid = el('div', 'grid two');
     mem.apps.filter(p => p !== self()).sort().forEach(p => {
-      grid.append(toggle('keep:' + p, p, null, mem.keep.includes(p), () => setKeep(p)));
+      grid.append(toggle('keep:' + p, kit.label(p), null, mem.keep.includes(p), () => setKeep(p)));
     });
     return out.concat(grid);
   }
@@ -162,7 +162,7 @@
     const apps = d.ok ? Tools.lessCleared(Tools.appSizes(d.text), tidy.cleared).slice(0, 6) : [], each = kit.device().sdk >= 34;
     if (!apps.length) out.push(el('p', 'note', why(d)));
     apps.forEach(a => {
-      const cache = a.cache >= 1e6, r = row(a.pkg, size(a.total), cache ? 'Cache ' + size(a.cache) : null);
+      const cache = a.cache >= 1e6, r = row(kit.label(a.pkg), size(a.total), cache ? 'Cache ' + size(a.cache) : null);
       if (each && cache) r.append(busyButton('Clear cache', 'cache:' + a.pkg, () => clean('clearCache', a.pkg), tidy.busy));
       out.push(r);
     });
@@ -175,7 +175,7 @@
     const grid = el('div', 'grid two');
     health.rows.slice().sort((a, b) => rank(a) - rank(b)).forEach(r => grid.append(checkRow(r)));
     if (health.file) grid.append(mark('grey', health.file === 'missing' ? 'Your checks file is missing.' : "Your checks file can't be read."));
-    const out = [heading('Nuvio health check', kit.button('Check again', 'again', null, runHealth), health.running), grid];
+    const out = [heading('Nuvio check', kit.button('Check again', 'again', null, runHealth), health.running), grid];
     return health.error ? out.concat(el('p', 'note', health.error)) : out;
   }
 
@@ -189,7 +189,7 @@
   }
 
   function networkScreen() {
-    const out = [heading('Network check', kit.button('Check again', 'again', null, runNetwork), net.running, 'Checking, up to a minute…')], n = net.answer;
+    const out = [heading('Network check', kit.button('Check again', 'again', null, runNetwork), net.running, 'Checking…')], n = net.answer;
     if (net.running) return out;                     // nothing lands until it all has
     if (!n) return out;
     if (typeof n !== 'object' || n.ok === false) return out.concat(el('p', 'note', why(n)));
@@ -340,7 +340,7 @@
   }
 
   window.ToolsUI = {
-    /** kit (from app.js): el, button, ask, device(), draw(nodes, key). */
+    /** kit (from app.js): el, button, ask, device(), shelf(items, key), draw(nodes, key). */
     init(k) { kit = k; },
 
     /** The Tools tab opened. */

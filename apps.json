@@ -2,6 +2,7 @@
   "apps": [
     {
       "id": "nuvio",
+      "color": "#07535C",
       "name": "Nuvio",
       "blurb": "Films, series and live TV.",
       "setup": true,
@@ -12,6 +13,7 @@
     },
     {
       "id": "nuvio-beta",
+      "color": "#0A3F46",
       "name": "Nuvio (beta)",
       "blurb": "Nuvio's newest test build.",
       "package": "com.nuvio.tv",
@@ -22,6 +24,7 @@
     },
     {
       "id": "smarttube",
+      "color": "#780F16",
       "name": "SmartTube",
       "blurb": "YouTube without the ads.",
       "package": "org.smarttube.stable",
@@ -33,6 +36,7 @@
     },
     {
       "id": "snug",
+      "color": "#5B1B49",
       "name": "Snug",
       "blurb": "Live sport and sports channels.",
       "setup": true,
@@ -43,6 +47,7 @@
     },
     {
       "id": "telly",
+      "color": "#2F3C9E",
       "name": "Telly",
       "blurb": "Live UK TV with a Sky-style guide.",
       "setup": true,
@@ -53,6 +58,7 @@
     },
     {
       "id": "songsterr-tv",
+      "color": "#084E80",
       "name": "Songsterr TV",
       "blurb": "Guitar tabs that scroll along with the song.",
       "package": "local.adam.tabremote",
@@ -62,6 +68,7 @@
     },
     {
       "id": "projectivy",
+      "color": "#8F3208",
       "name": "Projectivy",
       "blurb": "A simpler home screen with just your apps.",
       "setup": true,
@@ -73,6 +80,7 @@
     },
     {
       "id": "just-player",
+      "color": "#0A5230",
       "name": "Just Player",
       "blurb": "Video player for Nuvio's External setting.",
       "icon": "icons/just-player.png",

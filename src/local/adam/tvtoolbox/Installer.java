@@ -14,6 +14,7 @@ import android.content.pm.ResolveInfo;
 import android.os.Build;
 import android.os.StatFs;
 import android.os.SystemClock;
+import android.util.Log;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -42,7 +43,7 @@ public class Installer {
 
     static final String AUTHORITY = "local.adam.tvtoolbox.apk", MIME = "application/vnd.android.package-archive";
     static final String BUSY = "Another install is running", NO_SPACE = "Not enough space on this TV",
-            DOWNLOAD = "Download failed, try again", MISMATCH = "This download doesn't match, not installing", FAILED = "Install failed",
+            DOWNLOAD = "Download failed", MISMATCH = "The download was not the file we expected", FAILED = "Install failed",
             CANCELLED = "Cancelled";
     static final long MARGIN = 50L << 20;
     static final int RETRIES = 3;
@@ -318,8 +319,19 @@ public class Installer {
         } else if (status == PackageInstaller.STATUS_FAILURE_ABORTED) {
             finish(j, false, CANCELLED);                    // Cancel on the confirm screen: the card says just that
         } else {
-            String m = i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE);
-            finish(j, false, m == null || m.isEmpty() ? FAILED : m);
+            Log.w(MainActivity.TAG, "install failed: " + status + " " + i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE));
+            finish(j, false, reason(status));
+        }
+    }
+
+    /** Android's reason in plain words; its own text (INSTALL_FAILED_...) goes to the log. */
+    private static String reason(int status) {
+        switch (status) {
+            case PackageInstaller.STATUS_FAILURE_STORAGE: return NO_SPACE;
+            case PackageInstaller.STATUS_FAILURE_INCOMPATIBLE: return "It doesn't work on this TV";
+            case PackageInstaller.STATUS_FAILURE_CONFLICT: return "It clashes with the copy already on this TV";
+            case PackageInstaller.STATUS_FAILURE_BLOCKED: return "This TV blocked it";
+            default: return FAILED;
         }
     }
 

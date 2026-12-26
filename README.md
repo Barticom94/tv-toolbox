@@ -19,6 +19,7 @@ Add one entry to `apps.json`:
 - `id`: short lower-case name, unique.
 - `name` and `blurb`: what the TV shows.
 - `package`: the app's package name. The Action checks it against the APK and refuses the app if it differs.
+- `color` (optional): the screen's colour while the app is selected, as `#RRGGBB`. Dark enough for white text: `tools/check_catalog.py` refuses one that isn't.
 - `hidden` (optional): `true` to keep it out of the main list.
 - `replaces` (optional): older package names to uninstall when this app is installed.
 - `signer` (optional): pin the signing certificate. Otherwise the first one seen is trusted.
@@ -34,4 +35,4 @@ GitHub turns off a scheduled workflow when the repository has had no activity fo
 
 ## Licences
 
-The font (Atkinson Hyperlegible Next) is under the SIL Open Font Licence; its licence file sits next to it in `assets/ui/fonts`. The ADB library will be BSD-3-Clause once it is added.
+The font (Atkinson Hyperlegible Next) is under the SIL Open Font Licence; its licence file sits next to it in `assets/ui/fonts`. The ADB library (adblib) is BSD-3-Clause; its licence is on the app's About page.

@@ -1,5 +1,7 @@
-// The screens. store.js decides what each row shows; this file draws it, moves the focus and talks to Java (window.TV).
-// Strict CSP: no inline style or handlers, and catalogue text only ever goes in through textContent.
+// The screens. store.js decides what each app can do; this file draws it, moves the focus and talks to Java (window.TV).
+// Every page but About and the Tools readouts is one Shelf: tiles along the bottom, and the one you are on filling the stage.
+// Amber is only ever what OK does now. Strict CSP: no inline style or handlers; catalogue text only goes in through textContent.
+// Runs on the old WebViews of Fire OS 6 too: no flex gap, no optional chaining, nothing newer than ES2018.
 (function () {
   const $ = id => document.getElementById(id);
   const el = (tag, cls, text) => {
@@ -9,8 +11,7 @@
     return e;
   };
   const FAILED = 'Install failed', CANCELLED = 'Cancelled', MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  // The word at a row's end is amber when there is something to do, quiet when there isn't.
-  const TODO = ['Update', 'Try again', 'Start', 'Open settings', 'Reinstall'], DONE = ['Open', 'Installed', 'Turned off', 'Not for this TV', 'Done'];
+  const HOUSE = '#143A5C';                          // the toolbox's own colour: its tiles, Tools, About, and an app with none
 
   let device = {}, answer = null, list = null, toolsOn = false, tab = 'apps', focused = null, shown = false, closeDialog = null;
   let parked = null;                                // the open tab, held there because its page had nothing to focus yet
@@ -19,7 +20,6 @@
   let cantOpen = {};                                // step key → "Can't open …" for a settings step, until the next resume
   let lastStates = {}, setupOpened = false;         // the setup page's focus rule: step states at the last draw, and "just opened"
   const queue = new Store.Queue(), progress = {}, notes = {}, keyFor = {};
-  let parts = {};                                   // id → the live parts of every row drawn for it, repainted on progress without a redraw
 
   // "Keep it" is remembered per app id. Storage can be missing or full: then it lasts until the app closes.
   let keptIds = [];
@@ -28,7 +28,7 @@
     if (!keptIds.includes(id)) keptIds.push(id);
     try { localStorage.setItem('keep', JSON.stringify(keptIds)); } catch (e) { /* kept for this run only */ }
   }
-  // Once every setup step is done the Apps row stops appearing, so a relative who later removes an app isn't nagged.
+  // Once every setup step is done its tile stops appearing, so a relative who later removes an app isn't nagged.
   let setupDone = false;
   try { setupDone = localStorage.getItem('setupDone') === '1'; } catch (e) { /* not saved */ }
 
@@ -41,6 +41,50 @@
     return `${d.getDate()} ${MONTHS[d.getMonth()]}, ${p(d.getHours())}:${p(d.getMinutes())}`;
   };
 
+  // ---- pictures ----
+
+  // One set of line drawings on a 24 grid, one weight.
+  const GLYPHS = {
+    update: 'M12 20V5M5.5 11.5 12 5l6.5 6.5', allow: 'M7 11V8a5 5 0 0 1 9.6-2M5 11h14v9H5zM12 14.5v2', home: 'M4 11.5 12 5l8 6.5M6.5 10v9.5h11V10',
+    fast: 'M13 3 5.5 13.5H12L11 21l7.5-10.5H12z', done: 'M4.5 12.5 10 18 19.5 7', offline: 'M4 4l16 16M8.5 15.5a5 5 0 0 1 6-.8M5 12a10 10 0 0 1 4.2-2.5M13.6 9.1A10 10 0 0 1 19 12M12 19h.01',
+    health: 'M3 12.5h4L9.5 6l5 12.5 2.5-6h4', memory: 'M7 7h10v10H7zM10 3.5V7M14 3.5V7M10 17v3.5M14 17v3.5M3.5 10H7M3.5 14H7M17 10h3.5M17 14h3.5',
+    network: 'M3.5 10a12 12 0 0 1 17 0M6.5 13.3a7.8 7.8 0 0 1 11 0M9.5 16.5a3.6 3.6 0 0 1 5 0M12 19.5h.01', tidy: 'M12 3.5v8M7 6.8a7.5 7.5 0 1 0 10 0', usb: 'M12 7.5V12l3 2M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16z',
+  };
+  function glyph(name) {
+    const ns = 'http://www.w3.org/2000/svg', s = document.createElementNS(ns, 'svg'), p = document.createElementNS(ns, 'path');
+    s.setAttribute('viewBox', '0 0 24 24');
+    s.setAttribute('class', 'glyph');
+    p.setAttribute('d', GLYPHS[name]);
+    s.appendChild(p);
+    return s;
+  }
+
+  /** An app's icon, or its first letter when it has none or the picture won't load. */
+  function iconEl(e) {
+    const letter = el('span', 'icon letter', (Array.from(String(e.name || '?').trim())[0] || '?').toUpperCase());
+    if (typeof e.icon !== 'string' || !e.icon) return letter;
+    const img = el('img', 'icon');
+    img.alt = '';
+    img.addEventListener('error', () => img.replaceWith(letter));
+    img.src = e.icon;
+    return img;
+  }
+  const picture = it => it.glyph ? glyph(it.glyph) : iconEl(it);
+  const colourOf = e => /^#[0-9a-f]{6}$/i.test(e.color) ? e.color : HOUSE;
+
+  // The room: two full-screen layers, the new colour faded in over the old (opacity only, so a slow stick keeps up).
+  let lit = 0;
+  function room(colour, plain) {                    // plain: no wheel behind a page of lists
+    $('room').classList.toggle('plain', !!plain);
+    const layers = $('room').children;
+    if (layers[lit].dataset.colour === colour) return;
+    lit = 1 - lit;
+    layers[lit].dataset.colour = colour;
+    layers[lit].style.backgroundColor = colour;
+    layers[lit].classList.add('on');
+    layers[1 - lit].classList.remove('on');
+  }
+
   // ---- installs: one at a time through the queue; TV.install is only ever called while the queue is idle ----
 
   function entryOf(id) {
@@ -52,7 +96,7 @@
   function install(ids) {
     const busy = queue.busy;
     ids.forEach(id => { delete notes[id]; queue.add(id); });
-    if (busy) TV.nudge(); else pump();             // busy: a confirm screen left with Home comes back
+    if (busy) TV.nudge(); else pump();              // busy: a confirm screen left with Home comes back
     render();
   }
 
@@ -65,21 +109,26 @@
     }
   }
 
-  /** What a row's end says right now: an install in progress or its outcome, else the store's look. pct: the bar, null for none. */
-  function statusOf(id, look) {
-    if (queue.running === id) return progress[id] >= 100 ? { text: 'Installing', pct: 100 } : { text: (progress[id] || 0) + '%', pct: progress[id] || 0 };
-    if (queue.waiting.includes(id)) return { text: 'Waiting', pct: 0 };
-    const m = notes[id];
-    if (m === CANCELLED) return { text: look.text, detail: CANCELLED };
-    if (m != null) return { text: 'Try again', detail: m === FAILED ? FAILED : m };   // Android's message verbatim
+  const queued = id => queue.running === id || queue.waiting.includes(id);
+
+  /** What a tile says and does right now: an install in progress or its outcome, else its own look. pct: the bar, null for none. */
+  function statusOf(it) {
+    const id = it.id, look = it.look || {};
+    if (id && queue.running === id) return { act: true, busy: true, text: progress[id] >= 100 ? 'Installing' : (progress[id] || 0) + '%', pct: progress[id] || 0 };
+    if (id && queue.waiting.includes(id)) return { act: true, busy: true, text: 'Waiting', pct: 0 };
+    const m = id && notes[id];
+    if (m === CANCELLED) return { act: look.act, text: look.text, detail: CANCELLED + '.' };
+    if (m) return { act: true, text: 'Try again', detail: /[.!]$/.test(m) ? m : m + '.', word: 'Failed' };
     return look;
   }
 
   /** A yes/no question; focus starts on No and goes back where it was. Back closes it without either. */
-  function ask(text, yes, fn, no, noFn) {
-    const back = focused && [focused.dataset.key, focused.dataset.card];
-    const close = () => { $('dialog').hidden = true; closeDialog = null; restore(back && back[0], back && back[1]); };
+  function ask(text, yes, fn, no, noFn, sub) {
+    const back = focused && focused.dataset.key;
+    const close = () => { $('dialog').hidden = true; closeDialog = null; restore(back); };
     $('dialog-text').textContent = text;
+    $('dialog-sub').textContent = sub || '';
+    $('dialog-sub').hidden = !sub;
     $('dialog-yes').textContent = yes;
     $('dialog-no').textContent = no || 'Cancel';
     $('dialog-yes').onclick = () => { close(); fn(); };
@@ -92,107 +141,208 @@
   function act(c, what) {
     if (what === 'install') install([c.id]);
     else if (what === 'open') TV.open(c.entry.package);
-    else if (what === 'swap') ask(`${c.entry.name} came from another store. Swap it for this one? Its settings and sign-ins go.`, 'Swap', () => {
+    else if (what === 'swap') ask(`Swap ${c.entry.name} for the copy in this store?`, 'Swap', () => {
       swap = { id: c.id, resumed: false };
       TV.uninstall(c.entry.package);
-    }, 'Keep it', () => { keep(c.id); render(); });
+    }, 'Keep it', () => { keep(c.id); render(); }, 'Its settings and sign-ins will be lost.');
   }
-
-  // ---- drawing ----
 
   function button(text, key, card, fn) {
     const b = el('button', 'pill f', text);
     b.dataset.key = key;
     if (card) b.dataset.card = card;
-    b.onclick = e => { e.stopPropagation(); fn(); };   // a button inside a row must not run the row's own action too
+    b.onclick = e => { e.stopPropagation(); fn(); };
     return b;
   }
 
-  function iconEl(e) {
-    const tile = el('div', 'icon tile', (Array.from(String(e.name || '?').trim())[0] || '?').toUpperCase());
-    if (typeof e.icon !== 'string' || !e.icon) return tile;
-    const img = el('img', 'icon');
-    img.alt = '';
-    img.addEventListener('error', () => img.replaceWith(tile));
-    img.src = e.icon;
-    return img;
-  }
+  // ---- the shelf ----
+  // An item: { key, id (its queue id), name, blurb or steps, icon / glyph / art (several icons), color, look, ok, extra: [{key, text, fn}] }.
+  // look: { act (falsy: OK does nothing), text (the button), detail (shown instead of the blurb), word (under the tile) }.
 
-  /** One line per app: icon, name, blurb, and the word for what OK does. `key` names the row (focus, the room), `id` is the
-   *  queue id whose installs it shows. `extra` buttons sit after it, reached with Right. */
-  function appRow(key, id, entry, blurb, look, onOk, extra = []) {
-    const r = el('div', 'row app f'), end = el('div', 'end'), word = el('p', 'act'), sub = el('p', 'detail'), track = el('span', 'track'), fill = el('span', 'fill');
-    r.dataset.key = r.dataset.card = key;
-    r.onclick = onOk;
-    end.append(word, sub);
-    track.append(fill);
-    r.append(iconEl(entry), el('p', 'name', entry.name), el('p', 'blurb', blurb || ''), end, ...extra, track);
-    (parts[id] = parts[id] || []).push({ r, word, sub, fill, look });
-    paint(id);
-    return r;
-  }
-
-  function paint(id) {
-    (parts[id] || []).forEach(p => {
-      const s = statusOf(id, p.look);
-      p.word.textContent = s.text;
-      p.sub.textContent = s.detail || '';
-      p.sub.hidden = !s.detail;
-      p.r.classList.toggle('todo', TODO.includes(s.text));
-      p.r.classList.toggle('done', DONE.includes(s.text));
-      p.r.classList.toggle('busy', s.pct != null);
-      if (s.pct != null) p.fill.style.transform = `scaleX(${s.pct / 100})`;   // CSSOM, which the CSP allows
-    });
-  }
-
-  function cardRow(c) {
-    const kept = c.state === 'foreign' && keptIds.includes(c.id);
-    const look = kept ? (c.installed.launch ? { act: 'open', text: 'Open' } : { act: null, text: 'Installed' }) : c;
-    const extra = c.old.length ? [button('Remove old version', c.id + ':old', c.id, () => c.old.forEach(p => TV.uninstall(p)))] : [];
-    return appRow(c.id, c.id, c.entry, c.entry.blurb, look, () => act(c, look.act), extra);
-  }
-
-  /** "Allow installs first", on Apps or on the setup page (where: 'apps' | 'setup'; Start has already pressed Install there). */
-  function setupEl(where) {
-    const fire = !!device.fireTv, box = el('div', 'setup');
-    box.append(el('h2', null, 'Allow installs first'));
-    (fire ? ['Settings › My Fire TV › Developer options › Install unknown apps › TV Toolbox › On',
-             'No Developer options? In My Fire TV › About, press the device name 7 times.',
-             'TV Toolbox not listed? Update the Fire TV first.']
-          : ['Settings › System › About: press Android TV OS build 7 times.',
-             where === 'setup' ? 'When Android asks, choose Settings and allow TV Toolbox.' : 'Then press Install here, choose Settings and allow TV Toolbox.',
-             'Play Protect stops it? Details › Install anyway.']).forEach(t => box.append(el('p', null, t)));
-    if (fire) {
-      const bar = el('div', 'bar');
-      bar.append(button('Open Settings', 'settings', null, () => TV.openInstallSettings()));
-      box.append(bar);
+  class Shelf {
+    constructor(root) {
+      this.root = root;
+      this.items = [];
+      this.sel = null;                              // the key on the stage; stays when the focus is up on the tabs or buttons
+      this.tiles = {};
+      this.stage = el('div', 'stage');
+      this.rail = el('div', 'rail');
+      const s = el('div', 'shelf');
+      s.append(this.rail);
+      root.append(this.stage, s);
+      root.shelf = this;
     }
-    return box;
+
+    item(key) { return this.items.find(i => i.key === key); }
+
+    /** The tiles to show. Tiles are kept by key, so a redraw never restarts an animation; the selection falls to its neighbour. */
+    set(items) {
+      const at = Math.max(0, this.items.findIndex(i => i.key === this.sel));
+      this.items = items;
+      if (!this.item(this.sel)) this.sel = items.length ? items[Math.min(at, items.length - 1)].key : null;
+      Object.keys(this.tiles).forEach(k => { if (!this.item(k)) { this.tiles[k].remove(); delete this.tiles[k]; } });
+      items.forEach((it, i) => {
+        const t = this.tiles[it.key] || (this.tiles[it.key] = this.tile(it));
+        if (this.rail.children[i] !== t) this.rail.insertBefore(t, this.rail.children[i] || null);
+        this.paint(it);
+      });
+      this.show(false);
+    }
+
+    tile(it) {
+      const t = el('button', 'tile f'), face = el('span', 'face'), track = el('span', 'track');
+      track.append(el('span', 'fill'));
+      face.append(picture(it), track);
+      face.style.backgroundColor = it.color || HOUSE;
+      t.append(face, el('span', 'name', it.name), el('span', 'word'));
+      t.dataset.key = it.key;
+      t.onclick = () => { const now = this.item(it.key), s = statusOf(now); focus(t); if (s.act && now.ok) now.ok(); };
+      return t;
+    }
+
+    paint(it) {
+      const t = this.tiles[it.key], s = statusOf(it), w = s.word != null ? s.word : s.text === 'Open' ? 'Installed' : s.text === 'Install' ? '' : s.text;
+      t.querySelector('.name').textContent = it.name;
+      t.querySelector('.word').textContent = w || '';
+      t.classList.toggle('busy', !!s.busy);
+      t.classList.toggle('todo', s.text === 'Update' || w === 'Failed');
+      t.classList.toggle('sel', it.key === this.sel);
+      if (s.busy) t.querySelector('.fill').style.transform = `scaleX(${s.pct / 100})`;   // CSSOM, which the CSP allows
+    }
+
+    /** Java's progress: repaint only what moves. */
+    tick(id) {
+      this.items.filter(i => i.id === id).forEach(i => { this.paint(i); if (i.key === this.sel) this.button(i); });
+    }
+
+    select(key) {
+      if (key === this.sel || !this.item(key)) return;
+      this.sel = key;
+      Object.keys(this.tiles).forEach(k => this.tiles[k].classList.toggle('sel', k === key));
+      this.show(true);
+    }
+
+    /** The selected item on the stage. moved: the remote chose it, so the words slide in. */
+    show(moved) {
+      const it = this.item(this.sel), had = focused && this.stage.contains(focused) ? focused.dataset.key : null;
+      this.stage.textContent = '';
+      if (!it) return;
+      const s = statusOf(it), text = el('div', 'text'), acts = el('div', 'bar'), n = it.name.length;
+      text.append(el('h2', n > 18 ? 'long' : n > 12 ? 'mid' : null, it.name));
+      if (it.steps && !s.detail) {
+        const ol = el('ol');
+        it.steps.forEach(x => ol.append(el('li', null, x)));
+        text.append(ol);
+      } else text.append(el('p', 'blurb', s.detail || it.blurb || ''));
+      this.primary = null;
+      if (s.text) {
+        const extra = it.extra || [];
+        this.primary = button('', it.key + ':ok', null, () => { const now = this.item(it.key); if (statusOf(now).act && now.ok) now.ok(); });
+        this.primary.classList.add('main');
+        if (!extra.length) this.primary.classList.remove('f');   // nothing beside it to choose from: OK on the tile is enough
+        this.primary.append(el('span', 'fill'), el('span', 'ok'), el('span', 'label'));
+        acts.append(this.primary);
+        extra.forEach(x => acts.append(button(x.text, x.key, null, x.fn)));
+        this.button(it);
+      }
+      text.append(acts);
+      const art = el('div', it.art ? 'art many' : 'art');
+      (it.art || [it]).slice(0, 4).forEach(a => art.append(picture(a)));
+      this.stage.append(text, art);
+      if (moved) text.classList.add('in');
+      if (!this.root.hidden) room(it.color || HOUSE);
+      this.scroll();
+      if (had) { const b = Array.from(this.stage.querySelectorAll('.f')).find(e => e.dataset.key === had); focus(b || this.tiles[this.sel]); }
+    }
+
+    button(it) {
+      const b = this.primary, s = statusOf(it);
+      if (!b) return;
+      b.querySelector('.label').textContent = s.text;
+      b.classList.toggle('busy', !!s.busy);
+      b.classList.toggle('none', !s.act);
+      if (s.busy) b.querySelector('.fill').style.transform = `scaleX(${s.pct / 100})`;
+    }
+
+    /** Slides the rail so the selected tile is whole on screen with its neighbour showing. */
+    scroll() {
+      const t = this.tiles[this.sel], view = this.rail.parentNode.clientWidth;
+      if (!t || !view) return;
+      const w = t.offsetWidth, step = this.rail.children[1] ? this.rail.children[1].offsetLeft - this.rail.children[0].offsetLeft : w;
+      const last = this.rail.lastChild, pad = this.rail.children[0].offsetLeft, max = Math.max(0, last.offsetLeft + w + pad - view);
+      let x = this.x || 0;
+      if (t.offsetLeft - step < x) x = t.offsetLeft - step - pad;
+      if (t.offsetLeft + w + step > x + view) x = t.offsetLeft + w + step - view + pad;
+      this.x = Math.min(max, Math.max(0, x));
+      this.rail.style.transform = `translateX(${-this.x}px)`;
+    }
   }
 
-  const queued = id => queue.running === id || queue.waiting.includes(id);
+  // ---- what is on the shelves ----
 
-  /** A row on the setup page. App steps run through the queue by app id; Home and animations are never queued. */
-  function stepRow(s, pc) {
-    const todo = s.state === 'todo', done = { text: s.state === 'skipped' ? 'Not for this TV' : 'Done' };
+  const and = names => names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1] : names[0] || '';
+  const appLook = e => ({ name: e.name, icon: e.icon, color: colourOf(e) });
+
+  function appItem(c) {
+    const kept = c.state === 'foreign' && keptIds.includes(c.id);
+    const look = kept ? (c.installed.launch ? { act: 'open', text: 'Open' } : { act: null, text: 'Installed' })
+      : c.state === 'update' ? { act: c.act, text: c.text, word: toolsOn ? c.detail : null }   // version numbers mean something on Adam's TV only
+      : c.state === 'install' ? { act: c.act, text: c.text, word: '' } : { act: c.act, text: c.text, detail: c.detail && c.detail + '.', word: c.state === 'foreign' ? 'Other store' : null };
+    return Object.assign(appLook(c.entry), { key: c.id, id: c.id, blurb: c.entry.blurb, look, ok: () => act(c, look.act),
+      extra: c.old.length ? [{ key: c.id + ':old', text: 'Remove old version', fn: () => c.old.forEach(p => TV.uninstall(p)) }] : [] });
+  }
+
+  /** "Allow installs", first on the shelf until it is done. */
+  function allowItem(where) {
+    const fire = !!device.fireTv;
+    return { key: where + ':allow', name: 'Allow installs', glyph: 'allow',
+      steps: fire ? ['My Fire TV › About: press the device name 7 times', 'My Fire TV › Developer options › Install unknown apps', 'Turn on TV Toolbox']
+        : ['Settings › System › About', 'Press Android TV OS build 7 times', where === 'setup' ? 'When Android asks, press Settings and allow TV Toolbox' : 'Press Install on an app, then Settings, and allow TV Toolbox'],
+      look: fire ? { act: 'settings', text: 'Open Settings', word: 'Do this first' } : { word: 'Do this first' },
+      ok: () => { if (!TV.openInstallSettings()) { cantOpen.allow = true; render(); } } };
+  }
+
+  function appItems(setup, left) {
+    const cards = list.cards, ups = cards.filter(c => c.state === 'update' && !c.group).map(c => c.entry), self = list.selfUpdate;
+    const all = ups.concat(self || []).filter(e => !queued(e.id)), out = [];
+    if (device.canInstall === false) out.push(allowItem('apps'));
+    if (left > 0 && !setupDone) out.push({ key: 'setup', name: 'Set up this TV', icon: 'toolbox.svg', art: setup.steps.filter(s => s.state === 'todo' && s.card).map(s => appLook(s.card.entry)),
+      blurb: setup.left.apps ? 'Install ' + setup.blurb : setup.blurb, look: { act: 'start', text: 'Start', word: Store.leftText(setup.left) }, ok: () => startSetup(setup) });
+    if (all.length > 1 && !queue.busy) out.push({ key: 'updates', name: `${all.length} updates`, glyph: 'update', art: all.map(appLook), blurb: and(all.map(e => e.name)) + '.',
+      look: { act: 'install', text: 'Update all', word: '' }, ok: () => { const first = all[0].id; install(all.map(e => e.id)); restore(first); } });
+    if (self && (!ups.length || queued(self.id) || notes[self.id])) out.push({ key: self.id, id: self.id, name: self.name, icon: 'toolbox.svg', blurb: 'A new version is ready.',
+      look: { act: 'install', text: 'Update' }, ok: () => install([self.id]) });
+    return out.concat(cards.map(appItem));
+  }
+
+  /** A step on the setup shelf. App steps run through the queue by app id; Home and animations are never queued. */
+  function stepItem(s, pc) {
+    const todo = s.state === 'todo', key = s.key;
     if (s.kind === 'app') {
       const c = s.card;
-      return appRow(s.key, c.id, c.entry, c.entry.blurb, todo ? { act: 'install', text: 'Install' } : { text: s.state === 'done' ? 'Installed' : 'Not for this TV' },
-        todo ? () => install([c.id]) : null);
+      return Object.assign(appLook(c.entry), { key, id: c.id, blurb: c.entry.blurb, ok: () => install([c.id]),
+        look: todo ? { act: 'install', text: 'Install', word: '' } : { text: s.state === 'done' ? 'Installed' : 'Not for this TV' } });
     }
-    const opener = (open, text) => () => { if (!open()) { cantOpen[s.key] = text; render(); } };
-    if (s.kind === 'animations') return appRow(s.key, s.key, { name: 'Faster animations', icon: 'toolbox.png' }, 'Set the three animation scales to 0.5x.',
-      todo ? { text: 'Open settings', detail: cantOpen[s.key] || s.detail } : done,
-      todo ? opener(() => TV.openDeveloperOptions(), "Can't open Developer options") : null);
-    const look = todo ? { text: 'Open settings', detail: cantOpen[s.key] }
-      : s.state === 'waiting' ? { text: queued(pc.id) ? 'Waiting' : '', detail: s.detail }
-      : s.state === 'reinstall' ? { text: 'Reinstall', detail: s.detail } : done;
-    const ok = todo ? opener(() => TV.openProjectivySettings(), "Can't open Projectivy")
-      : s.state === 'reinstall' ? () => ask("Projectivy was installed another way, so Android won't let it be your home screen. Reinstall it from here? Its settings go.",
-        'Reinstall', () => { swap = { id: pc.id, resumed: false }; TV.uninstall(Store.PROJECTIVY); })   // then onCatalog installs the store's copy
-      : null;
-    return appRow(s.key, s.key, { name: 'Home screen', icon: pc.entry.icon },
-      'In Projectivy: Settings › General › Override current launcher, then allow it in Accessibility.', look, ok);
+    const over = { text: s.state === 'skipped' ? 'Not for this TV' : 'Done' };
+    const opener = (open, text) => () => { if (!open()) { cantOpen[key] = text; render(); } };
+    if (s.kind === 'animations') return { key, name: 'Faster menus', glyph: 'fast',
+      steps: todo ? (device.devOptions === false ? ['Settings › System › About', 'Press Android TV OS build 7 times', 'Come back here'] : ['Find the three animation scales', 'Set each one to 0.5x']) : null,
+      look: todo ? { act: 'open', text: 'Open settings', detail: cantOpen[key], word: s.detail && /left/.test(s.detail) ? s.detail : '' } : over,
+      ok: opener(() => TV.openDeveloperOptions(), "Can't open Developer options.") };
+    const home = { key, name: 'Home screen', glyph: 'home', color: colourOf(pc.entry) };
+    if (todo) return Object.assign(home, { steps: ['General › Override current launcher', 'Allow Projectivy in Accessibility'],
+      look: { act: 'open', text: 'Open settings', detail: cantOpen[key], word: '' }, ok: opener(() => TV.openProjectivySettings(), "Can't open Projectivy.") });
+    if (s.state === 'reinstall') return Object.assign(home, { blurb: 'Android blocks this copy of Projectivy.', look: { act: 'swap', text: 'Reinstall' },
+      ok: () => ask('Reinstall Projectivy from this store?', 'Reinstall', () => { swap = { id: pc.id, resumed: false }; TV.uninstall(Store.PROJECTIVY); },   // then onCatalog installs the store's copy
+        null, null, 'Its settings will be lost.') });
+    return Object.assign(home, s.state === 'waiting' ? { blurb: 'Install Projectivy first.', look: { word: 'Waiting' } } : { look: over });
+  }
+
+  function setupItems(setup) {
+    const proj = setup.steps.find(s => s.kind === 'app' && s.card.entry.package === Store.PROJECTIVY), out = [];
+    if (device.canInstall === false) out.push(allowItem('setup'));
+    else if (!setup.left.apps && !setup.left.settings) out.push({ key: 'setup:done', name: 'All set', glyph: 'done', blurb: 'This TV is ready.', look: { act: 'apps', text: 'See the apps', word: '' }, ok: () => app.key('back') });
+    return out.concat(setup.steps.map(s => stepItem(s, proj && proj.card)));
   }
 
   const setupIds = setup => setup.steps.filter(s => s.kind === 'app' && s.state === 'todo' && !queued(s.card.id)).map(s => s.card.id);
@@ -206,84 +356,47 @@
     install(pendingSetup ? ids.slice(0, 1) : ids);
   }
 
-  /** Focus on the setup page after a redraw: kept by key, unless the page just opened, the focused step just finished, or
-   *  focus left the page (or what it was on is gone). Then: the box's Open Settings (on open), else the first step whose OK
-   *  does something now (settings steps only once no setup app is queued or running, so focus follows the installs), else
-   *  the running install, else the first step. A tab the user moved to is left alone. */
-  function setupFocus(setup, had) {
-    if (had && !Array.from($('setup').querySelectorAll('.f')).some(e => e.dataset.key === had[0])) had = null;
-    const was = lastStates, now = had && setup.steps.find(s => s.key === had[0]);
+  /** Where the setup page's focus goes after a redraw: it stays, unless the page just opened or the step it is on just finished.
+   *  Then: "Allow installs" on opening, else the first step whose OK does something now (settings steps only once no setup app
+   *  is queued, so focus follows the installs), else the running install, else the first tile. Tabs are left alone. */
+  function setupFocus(setup) {
+    const now = setup.steps.find(s => s.key === setupShelf.sel), was = lastStates;
     lastStates = {};
     setup.steps.forEach(s => { lastStates[s.key] = s.state; });
-    const turned = now && was[now.key] !== now.state && (now.state === 'done' || now.state === 'skipped');
+    const turned = now && was[now.key] && was[now.key] !== now.state && (now.state === 'done' || now.state === 'skipped');
     const opened = setupOpened;
     setupOpened = false;
-    if (!opened && !turned && (had || (focused && focused.classList.contains('tab')))) { if (had) restore(had[0], had[1]); return; }
-    const box = opened && $('setup').querySelector('.setup .f');
-    if (box) { focus(box); return; }
-    const setupBusy = setup.steps.some(s => s.kind === 'app' && queued(s.card.id));
-    const live = s => s.kind === 'app' ? s.state === 'todo' && !queued(s.card.id) : !setupBusy && (s.state === 'todo' || s.state === 'reinstall');
-    const t = setup.steps.find(live) || setup.steps.find(s => s.kind === 'app' && s.card.id === queue.running) || setup.steps[0];
-    restore(t && t.key);
+    if (focused && focused.classList.contains('tab')) return;
+    if (!opened && !turned) { if (!document.contains(focused)) restore(setupShelf.sel); return; }
+    if (opened && setupShelf.item('setup:allow')) { restore('setup:allow'); return; }
+    const busy = setup.steps.some(s => s.kind === 'app' && queued(s.card.id));
+    const live = s => s.kind === 'app' ? s.state === 'todo' && !queued(s.card.id) : !busy && (s.state === 'todo' || s.state === 'reinstall');
+    const t = setup.steps.find(live) || setup.steps.find(s => s.kind === 'app' && s.card.id === queue.running);
+    restore(t ? t.key : setupShelf.items[0] && setupShelf.items[0].key);
   }
 
-  function drawSetup(setup) {
-    const root = $('setup'), had = focused && root.contains(focused) ? [focused.dataset.key, focused.dataset.card] : null;
-    root.textContent = '';
-    const head = el('div', 'head');
-    head.append(el('h2', null, 'Set up this TV'));
-    root.append(head);
-    if (list && list.offline && list.savedAt) root.append(el('p', 'note', `Offline. List from ${when(list.savedAt)}.`));
-    if (device.canInstall === false) root.append(setupEl('setup'));
-    else if (!device.fireTv && setup.left.apps) root.append(el('p', 'note', 'Play Protect stops it? Details › Install anyway.'));
-    if (!setup.left.apps && !setup.left.settings) root.append(el('p', 'note', 'This TV is set up.'));
-    const proj = setup.steps.find(s => s.kind === 'app' && s.card.entry.package === Store.PROJECTIVY);
-    setup.steps.forEach(s => root.append(stepRow(s, proj && proj.card)));
-    if ($('dialog').hidden) setupFocus(setup, had);
-  }
+  const appShelf = new Shelf($('apps')), setupShelf = new Shelf($('setup')), toolShelf = new Shelf($('tools-home'));
 
   function render() {
-    const root = $('apps'), had = focused && root.contains(focused) ? [focused.dataset.key, focused.dataset.card] : null;
-    const first = !!list && !shown;                 // the first list in: focus starts at the top (on the setup row when there is one)
+    const first = !!list && !shown;                 // the first list in: the focus starts on the first tile
     shown = shown || !!list;
-    root.textContent = '';
-    parts = {};
-    const setup = Store.setupSteps(list, device), left = setup.left.apps + setup.left.settings;
+    const setup = Store.setupSteps(list, device), left = setup.left.apps + setup.left.settings, offline = list && list.offline && list.savedAt;
     if (setup.steps.length && !left && !setupDone) {
       setupDone = true;
       try { localStorage.setItem('setupDone', '1'); } catch (e) { /* remembered for this run only */ }
     }
-    if (device.canInstall === false) root.append(setupEl('apps'));
-    const cards = list ? list.cards : [];
-    const ups = cards.filter(c => c.state === 'update' && !c.group);   // "Only on your TV" entries update one by one
-    const offline = list && list.offline && list.savedAt;
-    if (offline || ups.length >= 2) {
-      const bar = el('div', 'bar top');
-      if (offline) bar.append(el('p', 'note', `Offline. List from ${when(list.savedAt)}.`));
-      if (ups.length >= 2) bar.append(button(`Update ${ups.length} apps`,'updateAll', null, () => install(ups.map(c => c.id))));
-      root.append(bar);
-    }
-    if (!list) root.append(el('p', 'note', 'Loading…'));
-    else if (!cards.length) root.append(el('p', 'note', list.offline && !list.savedAt ? "Can't reach the store. Try again later." : 'Nothing in the store yet.'));
-
-    const s = list && list.selfUpdate;
-    if (s) root.append(appRow(s.id, s.id, s, 'New version', { act: 'install', text: 'Update', detail: device.version ? `${device.version} → ${s.versionName}` : null },
-      () => install([s.id])));
-    const row = left > 0 && !setupDone;
-    if (row) root.append(appRow('setup', 'setup', { name: 'Set up this TV', icon: 'toolbox.png' }, setup.blurb,
-      { act: 'start', text: 'Start', detail: Store.leftText(setup.left) }, () => startSetup(setup)));
-    cards.filter(c => !c.group).forEach(c => root.append(cardRow(c)));
-    const mine = cards.filter(c => c.group);
-    if (mine.length) {
-      root.append(el('h2', 'group', mine[0].group));
-      mine.forEach(c => root.append(cardRow(c)));
-    }
-
-    if (tab === 'setup') drawSetup(setup);
-    else $('setup').textContent = '';               // no stale busy rows for room.js to see while it is hidden
-    if (tab !== 'apps' || !$('dialog').hidden) return;
-    if (had && !first) restore(had[0], had[1]);
-    else if (!focused || !document.contains(focused) || first) restore(first && row ? 'setup' : null);
+    $('offline').hidden = !offline;
+    $('offline').textContent = offline ? `Offline, list from ${when(list.savedAt)}` : '';
+    $('apps').classList.toggle('loading', !list);
+    if (list && !list.cards.length) {
+      const lost = list.offline && !list.savedAt;
+      appShelf.set([{ key: 'none', name: lost ? "Can't connect" : 'No apps yet', glyph: 'offline', blurb: lost ? "Check this TV's internet." : '',
+        look: { act: 'again', text: 'Try again', word: '' }, ok: () => TV.loadCatalog() }]);
+    } else if (list) appShelf.set(appItems(setup, left));
+    if (tab === 'setup') setupShelf.set(setupItems(setup));
+    if (!$('dialog').hidden) return;
+    if (tab === 'setup') setupFocus(setup);
+    else if (tab === 'apps' && list && (first || !focused || !document.contains(focused) || focused === parked)) restore(first ? appShelf.items[0].key : null);
   }
 
   // ---- focus: the nearest focusable in the pressed direction, by position on screen ----
@@ -295,22 +408,24 @@
 
   function focus(e) {
     if (focused) focused.classList.remove('focus');
-    document.querySelectorAll('.within').forEach(c => c.classList.remove('within'));
     focused = e || null;
     if (e !== parked) parked = null;
     if (!e) return;
     e.classList.add('focus');
-    const row = e.closest('.row'), page = e.closest('.page');
-    if (row && row !== e) row.classList.add('within');
+    const page = e.closest('.page'), row = e.closest('.row');
     if (!page) return;
-    keyFor[page.id] = [e.dataset.key, e.dataset.card];   // where each page's focus goes back to
+    keyFor[page.id] = e.dataset.key;                // where each page's focus goes back to
+    const stack = e.closest('.stack');
+    if (stack) stack.shelf.stage.classList.toggle('choosing', e.classList.contains('pill') && !e.classList.contains('main'));   // one amber button at a time
+    if (e.classList.contains('tile')) { stack.shelf.select(e.dataset.key); return; }
+    if (stack) return;                              // a button on the stage: nothing scrolls
     if (focusables().find(x => page.contains(x)) === e) page.scrollTop = 0;   // the first one: show what is above it too
     else (row || e).scrollIntoView({ block: 'nearest' });
   }
 
-  /** Focus by key, else something on the same row, else the first thing on the page, else the open tab (parked until there is). */
-  function restore(key, card) {
-    const all = focusables(), pick = (key && all.find(e => e.dataset.key === key)) || (card && all.find(e => e.dataset.card === card))
+  /** Focus by key, else the shelf's own tile, else the first thing on the page, else the open tab (parked until there is). */
+  function restore(key) {
+    const all = focusables(), pick = (key && all.find(e => e.dataset.key === key)) || all.find(e => e.classList.contains('sel'))
       || all.find(e => !e.classList.contains('tab'));
     focus(pick || document.querySelector('.tab.on') || all[0]);
     parked = pick ? null : focused;
@@ -318,13 +433,13 @@
 
   /** From the open tab into its page: where the focus last was there, else its first stop. False when it has none (About). */
   function enter() {
-    const k = keyFor[tab] || [], inPage = focusables().filter(e => $(tab).contains(e));
-    if (inPage.length) focus(inPage.find(e => e.dataset.key === k[0]) || inPage[0]);
+    const inPage = focusables().filter(e => $(tab).contains(e));
+    if (inPage.length) focus(inPage.find(e => e.dataset.key === keyFor[tab]) || inPage.find(e => e.classList.contains('sel')) || inPage[0]);
     return inPage.length > 0;
   }
 
-  // A row, bar or dialog moves as one box: up/down go box to box, left/right step through what is in it (the row itself first).
-  const GROUP = '.row, .bar, #dialog .box';
+  // The rail, a row, a bar or the dialog moves as one box: up/down go box to box, left/right step through what is in it.
+  const GROUP = '.rail, .row, .bar, #dialog .box';
   const boxOf = e => e.closest(GROUP) || e;
 
   function move(dir) {
@@ -332,9 +447,10 @@
     if (!all.includes(focused)) { if (all.length) restore(); else scroll(dir); return; }
     const from = boxOf(focused), across = dir === 'left' || dir === 'right', onTab = focused.classList.contains('tab');
     if (onTab && dir === 'down') { if (!enter()) scroll(dir); return; }   // down from the header goes into the page, not to whatever sits below the tab
-    if (across) {                                   // DOM order inside the box, so wrapped buttons stay reachable
+    if (across) {                                   // DOM order inside the box, so wrapped buttons and off-screen tiles stay reachable
       const mates = all.filter(e => boxOf(e) === from), i = mates.indexOf(focused) + (dir === 'right' ? 1 : -1);
       if (i >= 0 && i < mates.length) { focus(mates[i]); return; }
+      if (from.classList.contains('rail')) return;
     }
     const a = from.getBoundingClientRect();
     let best = null, score = Infinity;
@@ -348,6 +464,7 @@
       const s = (off > 0 ? 1e5 : 0) + Math.max(gap, 0) + off;   // in line first, then nearest
       if (s < score || (s === score && dir === 'left')) { score = s; best = e; }   // up/down land on the row, left on its last button
     }
+    if (best && best.classList.contains('tile')) best = best.closest('.stack').querySelector('.sel') || best;   // back to the tile on the stage
     if (dir === 'up' && best && best.classList.contains('tab')) best = document.querySelector('.tab.on') || best;   // up into the header: the open tab
     if (best) focus(best); else scroll(dir);
   }
@@ -368,8 +485,7 @@
         if (tab === 'tools' && ToolsUI.back()) return true;
         if (tab !== 'apps') {
           app.showTab('apps');
-          const k = keyFor.apps || [];
-          restore(k[0], k[1]);
+          restore(keyFor.apps);
           return true;
         }
         return false;
@@ -379,7 +495,7 @@
       return false;
     },
 
-    /** Shows one page: apps, setup (no tab of its own: Apps stays lit), tools (toolsui.js fills #tools) or about. */
+    /** Shows one page: apps, setup (no tab of its own: Apps stays lit), tools (toolsui.js fills it) or about. */
     showTab(name) {
       const page = $(name);
       if (!page || !page.classList.contains('page')) return;
@@ -387,13 +503,15 @@
       document.querySelectorAll('.page').forEach(p => { p.hidden = p.id !== name; });
       document.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t.dataset.tab === (name === 'setup' ? 'apps' : name)));
       if (name === 'setup') { setupOpened = true; render(); }
+      if (name === 'apps') appShelf.show(false);
       if (name === 'about') {
         $('about-name').textContent = 'TV Toolbox ' + (device.version || '');
         $('about-tools').hidden = toolsOn || !device.healthFile;   // only a TV with health.json ever asks for ADB
         page.scrollTop = 0;
+        room(HOUSE, true);
       }
       if (name === 'tools') ToolsUI.show();
-      if (!focusables().includes(focused)) { const k = keyFor[name] || []; restore(k[0], k[1]); }
+      if (!focusables().includes(focused)) restore(keyFor[name]);
     },
 
     onResume() {
@@ -421,7 +539,8 @@
 
     onProgress(id, pct) {
       progress[id] = pct;
-      paint(id);
+      appShelf.tick(id);
+      if (tab === 'setup') setupShelf.tick(id);
     },
 
     onInstalled(id, ok, message) {
@@ -430,7 +549,7 @@
       if (!ok) notes[id] = message || FAILED;
       pump();
       render();
-      TV.loadCatalog();                             // the row's state changed
+      TV.loadCatalog();                             // the app's state changed
     },
 
     onTools(on) {
@@ -445,11 +564,26 @@
   };
 
   ToolsUI.init({ el, button, ask, device: () => device,
-    /** Replaces the Tools page. Focus goes to `key` (null: the first thing there), or back by key when the redraw took it away. */
+    /** An app's name when the store knows it, else its package name. */
+    label(pkg) {
+      const c = list && list.cards.find(x => x.entry.package === pkg);
+      return c ? c.entry.name : pkg === device.self ? 'TV Toolbox' : pkg;
+    },
+    /** The Tools shelf. Focus goes to `key`, or stays. */
+    shelf(items, key) {
+      $('tools-home').hidden = false;
+      $('tools-view').hidden = true;
+      toolShelf.set(items);
+      if (tab === 'tools' && $('dialog').hidden && (key !== undefined || !focusables().includes(focused) || (parked && focused === parked))) restore(key);
+    },
+    /** A tool's own screen. Focus goes to `key` (null: the first thing there), or back by key when the redraw took it away. */
     draw(nodes, key) {
-      const root = $('tools'), had = focused && root.contains(focused) ? focused.dataset.key : null;
+      const root = $('tools-view'), had = focused && root.contains(focused) ? focused.dataset.key : null;
+      $('tools-home').hidden = true;
+      root.hidden = false;
       root.textContent = '';
       root.append(...nodes);
+      if (tab === 'tools') room(HOUSE, true);
       if (tab === 'tools' && $('dialog').hidden && (key !== undefined || !focusables().includes(focused) || (parked && focused === parked))) restore(key !== undefined ? key : had);
     } });
 
@@ -461,16 +595,17 @@
 
   function start() {
     readDevice();
+    room(HOUSE);
     document.querySelectorAll('.tab').forEach(t => {
       t.dataset.key = 'tab:' + t.dataset.tab;
-      t.onclick = () => { app.showTab(t.dataset.tab); enter(); };   // OK on a tab opens it and steps into its list (About has none: focus stays)
+      t.onclick = () => { app.showTab(t.dataset.tab); enter(); };   // OK on a tab opens it and steps in (About has nothing to step to: focus stays)
     });
     render();
     TV.loadCatalog();
   }
 
   if (window.TV) start();
-  else if (location.search.includes('fake')) {     // a desktop preview: tools/fake_tv.js stands in for Java (it isn't in the APK)
+  else if (location.search.includes('fake')) {      // a desktop preview: tools/fake_tv.js stands in for Java (it isn't in the APK)
     const s = document.createElement('script');
     s.src = '../../tools/fake_tv.js';
     s.onload = start;

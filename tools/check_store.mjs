@@ -155,9 +155,9 @@ eq('no setup flags: no steps', steps(plain, {}, dev), { steps: [], left: { apps:
 eq('empty answer: no steps', setupSteps(buildList({}, dev), dev).steps, []);
 
 const settingsOnly = steps(allApps, allIn, dev);
-eq('settings only', [settingsOnly.left, settingsOnly.blurb, leftText(settingsOnly.left)], [{ apps: 0, settings: 2 }, 'Home screen and faster animations.', '2 settings']);
+eq('settings only', [settingsOnly.left, settingsOnly.blurb, leftText(settingsOnly.left)], [{ apps: 0, settings: 2 }, 'Home screen and faster menus.', '2 settings']);
 eq('blurb: home only', steps(allApps, allIn, { ...dev, animations: [0.5, 0.5, 0.5] }).blurb, 'Home screen.');
-eq('blurb: animations only', steps(allApps, allIn, { ...dev, a11yApps: [P] }).blurb, 'Faster animations.');
+eq('blurb: animations only', steps(allApps, allIn, { ...dev, a11yApps: [P] }).blurb, 'Faster menus.');
 eq('leftText singular', [leftText({ apps: 1, settings: 0 }), leftText({ apps: 0, settings: 1 })], ['1 app', '1 setting']);
 eq('blurb: two apps', steps([nuvio, snug], {}, dev).blurb, 'Nuvio and Snug.');
 eq('blurb: one app', steps([nuvio], {}, dev).blurb, 'Nuvio.');

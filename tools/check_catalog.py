@@ -1,6 +1,7 @@
 """Self-check for build_catalog.py: python -I tools/check_catalog.py (stdlib only, exits 1 on the first failure)."""
 import json
 import os
+import pathlib
 import re
 import sys
 import urllib.error
@@ -412,3 +413,20 @@ def a_tag_is_fetched_by_its_own_endpoint():
         assert f.releases("o/r") == [{"tag_name": "new"}]
     assert seen == ["https://api.github.com/repos/o/r/releases/tags/toolbox", "https://api.github.com/repos/o/r/releases/tags/missing",
                     "https://api.github.com/repos/o/r/releases?per_page=30"]
+
+
+@check
+def app_colours_carry_white_text():
+    """style.css: names are white, blurbs white at 84 %, both over the colour with the wheel (white at 5 %) on it."""
+    def lum(c):
+        return sum(k * (v / 12.92 if v <= .04045 else ((v + .055) / 1.055) ** 2.4) for k, v in zip((.2126, .7152, .0722), c))
+
+    def over(c, a):
+        return [v + (1 - v) * a for v in c]
+    apps = json.loads((pathlib.Path(__file__).parent.parent / "apps.json").read_text(encoding="utf-8"))["apps"]
+    for hexed in [a["color"] for a in apps if "color" in a] + ["#143A5C"]:
+        assert re.fullmatch(r"#[0-9A-Fa-f]{6}", hexed), hexed
+        room = over([int(hexed[i:i + 2], 16) / 255 for i in (1, 3, 5)], .05)
+        assert 1.05 / (lum(room) + .05) >= 7, f"{hexed}: white text is under 7:1"
+        assert (lum(over(room, .84)) + .05) / (lum(room) + .05) >= 5, f"{hexed}: blurbs are under 5:1"
+    assert bc._head({"id": "a", "name": "A", "blurb": "b", "package": "p", "color": "#123456"}, None)["color"] == "#123456"

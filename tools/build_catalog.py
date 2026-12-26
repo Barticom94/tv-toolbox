@@ -102,6 +102,8 @@ def _head(app: dict, png: bytes | None) -> dict:
     head = {"id": app["id"], "name": app["name"], "blurb": app["blurb"]}
     if png is not None:
         head["icon"] = f"{PAGES}/icons/{app['id']}.png"
+    if app.get("color"):
+        head["color"] = app["color"]
     return {**head, "package": app["package"], "hidden": app.get("hidden", False), "setup": app.get("setup", False),
             "replaces": app.get("replaces", [])}
 
