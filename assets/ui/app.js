@@ -1,6 +1,6 @@
 // The screens. store.js decides what each app can do; this file draws it, moves the focus and talks to Java (window.TV).
 // Every page but About and the Tools readouts is one Shelf: tiles along the bottom, and the one you are on filling the stage.
-// Amber is only ever what OK does now. Strict CSP: no inline style or handlers; catalogue text only goes in through textContent.
+// Amber is only ever what OK acts on now; the white ring marks the tile it belongs to. Strict CSP: no inline style or handlers; catalogue text only goes in through textContent.
 // Runs on the old WebViews of Fire OS 6 too: no flex gap, no optional chaining, nothing newer than ES2018.
 (function () {
   const $ = id => document.getElementById(id);
@@ -10,7 +10,7 @@
     if (text != null) e.textContent = text;
     return e;
   };
-  const FAILED = 'Install failed', CANCELLED = 'Cancelled', MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const FAILED = 'Install failed', CANCELLED = 'Cancelled', NO_SPACE = 'Not enough space on this TV', MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const HOUSE = '#143A5C';                          // the toolbox's own colour: its tiles, Tools, About, and an app with none
 
   let device = {}, answer = null, list = null, toolsOn = false, tab = 'apps', focused = null, shown = false, closeDialog = null;
@@ -46,7 +46,7 @@
   // One set of line drawings on a 24 grid, one weight.
   const GLYPHS = {
     update: 'M12 20V5M5.5 11.5 12 5l6.5 6.5', allow: 'M7 11V8a5 5 0 0 1 9.6-2M5 11h14v9H5zM12 14.5v2', home: 'M4 11.5 12 5l8 6.5M6.5 10v9.5h11V10',
-    fast: 'M13 3 5.5 13.5H12L11 21l7.5-10.5H12z', done: 'M4.5 12.5 10 18 19.5 7', offline: 'M4 4l16 16M8.5 15.5a5 5 0 0 1 6-.8M5 12a10 10 0 0 1 4.2-2.5M13.6 9.1A10 10 0 0 1 19 12M12 19h.01',
+    fast: 'M13 3 5.5 13.5H12L11 21l7.5-10.5H12z', none: 'M4 8l8-4 8 4v8.5l-8 4-8-4zM4 8l8 4 8-4M12 12v8.5', done: 'M4.5 12.5 10 18 19.5 7', offline: 'M4 4l16 16M8.5 15.5a5 5 0 0 1 6-.8M5 12a10 10 0 0 1 4.2-2.5M13.6 9.1A10 10 0 0 1 19 12M12 19h.01',
     health: 'M3 12.5h4L9.5 6l5 12.5 2.5-6h4', memory: 'M7 7h10v10H7zM10 3.5V7M14 3.5V7M10 17v3.5M14 17v3.5M3.5 10H7M3.5 14H7M17 10h3.5M17 14h3.5',
     network: 'M3.5 10a12 12 0 0 1 17 0M6.5 13.3a7.8 7.8 0 0 1 11 0M9.5 16.5a3.6 3.6 0 0 1 5 0M12 19.5h.01', tidy: 'M12 3.5v8M7 6.8a7.5 7.5 0 1 0 10 0', usb: 'M12 7.5V12l3 2M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16z',
   };
@@ -71,6 +71,9 @@
   }
   const picture = it => it.glyph ? glyph(it.glyph) : iconEl(it);
   const colourOf = e => /^#[0-9a-f]{6}$/i.test(e.color) ? e.color : HOUSE;
+
+  const BY_HAND = 'Open the TV\'s Settings yourself';   // the first step, when the button can't
+  const UNFIT = "Won't work on this TV";
 
   // The room: two full-screen layers, the new colour faded in over the old (opacity only, so a slow stick keeps up).
   let lit = 0;
@@ -114,10 +117,11 @@
   /** What a tile says and does right now: an install in progress or its outcome, else its own look. pct: the bar, null for none. */
   function statusOf(it) {
     const id = it.id, look = it.look || {};
-    if (id && queue.running === id) return { act: true, busy: true, text: progress[id] >= 100 ? 'Installing' : (progress[id] || 0) + '%', pct: progress[id] || 0 };
+    if (id && queue.running === id) return { act: true, busy: true, text: progress[id] >= 100 ? 'Installing' : (progress[id] || 0) + '%', word: 'Installing', pct: progress[id] || 0 };
     if (id && queue.waiting.includes(id)) return { act: true, busy: true, text: 'Waiting', pct: 0 };
     const m = id && notes[id];
     if (m === CANCELLED) return { act: look.act, text: look.text, detail: CANCELLED + '.' };
+    if (m === NO_SPACE) return { act: true, text: 'Free up space', detail: m + '.', word: 'Failed', instead: () => { delete notes[id]; TV.openStorage(); render(); } };
     if (m) return { act: true, text: 'Try again', detail: /[.!]$/.test(m) ? m : m + '.', word: 'Failed' };
     return look;
   }
@@ -141,10 +145,10 @@
   function act(c, what) {
     if (what === 'install') install([c.id]);
     else if (what === 'open') TV.open(c.entry.package);
-    else if (what === 'swap') ask(`Swap ${c.entry.name} for the copy in this store?`, 'Swap', () => {
+    else if (what === 'swap') ask(`Replace ${c.entry.name} with our copy?`, 'Replace', () => {
       swap = { id: c.id, resumed: false };
       TV.uninstall(c.entry.package);
-    }, 'Keep it', () => { keep(c.id); render(); }, 'Its settings and sign-ins will be lost.');
+    }, 'Keep mine', () => { keep(c.id); render(); }, 'Its settings and sign-ins will be lost.');
   }
 
   function button(text, key, card, fn) {
@@ -196,12 +200,20 @@
       face.style.backgroundColor = it.color || HOUSE;
       t.append(face, el('span', 'name', it.name), el('span', 'word'));
       t.dataset.key = it.key;
-      t.onclick = () => { const now = this.item(it.key), s = statusOf(now); focus(t); if (s.act && now.ok) now.ok(); };
+      t.onclick = () => { focus(t); this.go(it.key); };
       return t;
     }
 
+    /** OK on an item: its button gives a little, then it acts. */
+    go(key) {
+      const it = this.item(key), s = it && statusOf(it), run = s && s.act && (s.instead || it.ok), b = this.primary;
+      if (!run) return;
+      if (b) { b.classList.remove('press'); void b.offsetWidth; b.classList.add('press'); }
+      run();
+    }
+
     paint(it) {
-      const t = this.tiles[it.key], s = statusOf(it), w = s.word != null ? s.word : s.text === 'Open' ? 'Installed' : s.text === 'Install' ? '' : s.text;
+      const t = this.tiles[it.key], s = statusOf(it), w = s.word != null ? s.word : s.text === 'Open' ? 'Installed' : s.text === 'Install' ? 'Not installed' : s.text;
       t.querySelector('.name').textContent = it.name;
       t.querySelector('.word').textContent = w || '';
       t.classList.toggle('busy', !!s.busy);
@@ -229,15 +241,15 @@
       if (!it) return;
       const s = statusOf(it), text = el('div', 'text'), acts = el('div', 'bar'), n = it.name.length;
       text.append(el('h2', n > 18 ? 'long' : n > 12 ? 'mid' : null, it.name));
-      if (it.steps && !s.detail) {
+      if (it.steps) {
         const ol = el('ol');
-        it.steps.forEach(x => ol.append(el('li', null, x)));
+        (s.detail ? [s.detail].concat(it.steps) : it.steps).forEach(x => ol.append(el('li', null, x)));
         text.append(ol);
       } else text.append(el('p', 'blurb', s.detail || it.blurb || ''));
       this.primary = null;
       if (s.text) {
         const extra = it.extra || [];
-        this.primary = button('', it.key + ':ok', null, () => { const now = this.item(it.key); if (statusOf(now).act && now.ok) now.ok(); });
+        this.primary = button('', it.key + ':ok', null, () => { this.go(it.key); });
         this.primary.classList.add('main');
         if (!extra.length) this.primary.classList.remove('f');   // nothing beside it to choose from: OK on the tile is enough
         this.primary.append(el('span', 'fill'), el('span', 'ok'), el('span', 'label'));
@@ -246,8 +258,8 @@
         this.button(it);
       }
       text.append(acts);
-      const art = el('div', it.art ? 'art many' : 'art');
-      (it.art || [it]).slice(0, 4).forEach(a => art.append(picture(a)));
+      const art = el('div', it.art && it.art.length > 1 ? 'art many' : 'art');
+      (it.art && it.art.length ? it.art : [it]).slice(0, 4).forEach(a => art.append(picture(a)));
       this.stage.append(text, art);
       if (moved) text.classList.add('in');
       if (!this.root.hidden) room(it.color || HOUSE);
@@ -287,19 +299,19 @@
     const kept = c.state === 'foreign' && keptIds.includes(c.id);
     const look = kept ? (c.installed.launch ? { act: 'open', text: 'Open' } : { act: null, text: 'Installed' })
       : c.state === 'update' ? { act: c.act, text: c.text, word: toolsOn ? c.detail : null }   // version numbers mean something on Adam's TV only
-      : c.state === 'install' ? { act: c.act, text: c.text, word: '' } : { act: c.act, text: c.text, detail: c.detail && c.detail + '.', word: c.state === 'foreign' ? 'Other store' : null };
+      : { act: c.act, text: c.text, detail: c.detail && c.detail + '.', word: { foreign: 'Different copy', unsupported: 'Not for this TV' }[c.state] };
     return Object.assign(appLook(c.entry), { key: c.id, id: c.id, blurb: c.entry.blurb, look, ok: () => act(c, look.act),
-      extra: c.old.length ? [{ key: c.id + ':old', text: 'Remove old version', fn: () => c.old.forEach(p => TV.uninstall(p)) }] : [] });
+      extra: c.old.length ? [{ key: c.id + ':old', text: 'Remove old ' + c.entry.name, fn: () => c.old.forEach(p => TV.uninstall(p)) }] : [] });
   }
 
   /** "Allow installs", first on the shelf until it is done. */
   function allowItem(where) {
-    const fire = !!device.fireTv;
+    const fire = !!device.fireTv, about = !fire && device.devOptions === false;   // Google TV hides the switch until then
     return { key: where + ':allow', name: 'Allow installs', glyph: 'allow',
       steps: fire ? ['My Fire TV › About: press the device name 7 times', 'My Fire TV › Developer options › Install unknown apps', 'Turn on TV Toolbox']
-        : ['Settings › System › About', 'Press Android TV OS build 7 times', where === 'setup' ? 'When Android asks, press Settings and allow TV Toolbox' : 'Press Install on an app, then Settings, and allow TV Toolbox'],
-      look: fire ? { act: 'settings', text: 'Open Settings', word: 'Do this first' } : { word: 'Do this first' },
-      ok: () => { if (!TV.openInstallSettings()) { cantOpen.allow = true; render(); } } };
+        : about ? ['System › About', 'Press Android TV OS build 7 times', 'Come back here'] : ['Turn on TV Toolbox'],
+      look: { act: 'settings', text: 'Open Settings', word: 'Do this first', detail: cantOpen.allow },
+      ok: () => { if (!(about ? TV.openAbout() : TV.openInstallSettings())) { cantOpen.allow = BY_HAND; render(); } } };
   }
 
   function appItems(setup, left) {
@@ -321,19 +333,19 @@
     if (s.kind === 'app') {
       const c = s.card;
       return Object.assign(appLook(c.entry), { key, id: c.id, blurb: c.entry.blurb, ok: () => install([c.id]),
-        look: todo ? { act: 'install', text: 'Install', word: '' } : { text: s.state === 'done' ? 'Installed' : 'Not for this TV' } });
+        look: todo ? { act: 'install', text: 'Install' } : { text: s.state === 'done' ? 'Installed' : UNFIT, word: s.state === 'done' ? null : 'Not for this TV' } });
     }
-    const over = { text: s.state === 'skipped' ? 'Not for this TV' : 'Done' };
+    const over = s.state === 'skipped' ? { text: UNFIT, word: 'Not for this TV' } : { text: 'Done' };
     const opener = (open, text) => () => { if (!open()) { cantOpen[key] = text; render(); } };
     if (s.kind === 'animations') return { key, name: 'Faster menus', glyph: 'fast',
-      steps: todo ? (device.devOptions === false ? ['Settings › System › About', 'Press Android TV OS build 7 times', 'Come back here'] : ['Find the three animation scales', 'Set each one to 0.5x']) : null,
-      look: todo ? { act: 'open', text: 'Open settings', detail: cantOpen[key], word: s.detail && /left/.test(s.detail) ? s.detail : '' } : over,
-      ok: opener(() => TV.openDeveloperOptions(), "Can't open Developer options.") };
+      steps: todo ? (device.devOptions === false ? ['System › About', 'Press Android TV OS build 7 times', 'Come back here'] : ['Find the three settings ending in “animation scale”', 'Set each one to 0.5x']) : null,
+      look: todo ? { act: 'open', text: 'Open Settings', detail: cantOpen[key], word: s.detail && /left/.test(s.detail) ? s.detail : 'To do' } : over,
+      ok: opener(() => device.devOptions === false ? TV.openAbout() : TV.openDeveloperOptions(), BY_HAND) };
     const home = { key, name: 'Home screen', glyph: 'home', color: colourOf(pc.entry) };
-    if (todo) return Object.assign(home, { steps: ['General › Override current launcher', 'Allow Projectivy in Accessibility'],
-      look: { act: 'open', text: 'Open settings', detail: cantOpen[key], word: '' }, ok: opener(() => TV.openProjectivySettings(), "Can't open Projectivy.") });
-    if (s.state === 'reinstall') return Object.assign(home, { blurb: 'Android blocks this copy of Projectivy.', look: { act: 'swap', text: 'Reinstall' },
-      ok: () => ask('Reinstall Projectivy from this store?', 'Reinstall', () => { swap = { id: pc.id, resumed: false }; TV.uninstall(Store.PROJECTIVY); },   // then onCatalog installs the store's copy
+    if (todo) return Object.assign(home, { steps: ['Turn on General › Override current launcher', 'Allow Projectivy in Accessibility'],
+      look: { act: 'open', text: 'Open Projectivy', detail: cantOpen[key], word: 'To do' }, ok: opener(() => TV.openProjectivySettings(), 'Open Projectivy and its settings yourself') });
+    if (s.state === 'reinstall') return Object.assign(home, { blurb: "This copy of Projectivy can't be the home screen.", look: { act: 'swap', text: 'Reinstall', word: 'To do' },
+      ok: () => ask('Reinstall Projectivy?', 'Reinstall', () => { swap = { id: pc.id, resumed: false }; TV.uninstall(Store.PROJECTIVY); },   // then onCatalog installs the store's copy
         null, null, 'Its settings will be lost.') });
     return Object.assign(home, s.state === 'waiting' ? { blurb: 'Install Projectivy first.', look: { word: 'Waiting' } } : { look: over });
   }
@@ -390,7 +402,7 @@
     $('apps').classList.toggle('loading', !list);
     if (list && !list.cards.length) {
       const lost = list.offline && !list.savedAt;
-      appShelf.set([{ key: 'none', name: lost ? "Can't connect" : 'No apps yet', glyph: 'offline', blurb: lost ? "Check this TV's internet." : '',
+      appShelf.set([{ key: 'none', name: lost ? "Can't connect" : 'No apps yet', glyph: lost ? 'offline' : 'none', blurb: lost ? "Check this TV's internet." : '',
         look: { act: 'again', text: 'Try again', word: '' }, ok: () => TV.loadCatalog() }]);
     } else if (list) appShelf.set(appItems(setup, left));
     if (tab === 'setup') setupShelf.set(setupItems(setup));
@@ -413,10 +425,10 @@
     if (!e) return;
     e.classList.add('focus');
     const page = e.closest('.page'), row = e.closest('.row');
+    document.body.classList.toggle('choosing', !e.classList.contains('tile') && !e.classList.contains('main'));   // one amber thing at a time
     if (!page) return;
     keyFor[page.id] = e.dataset.key;                // where each page's focus goes back to
     const stack = e.closest('.stack');
-    if (stack) stack.shelf.stage.classList.toggle('choosing', e.classList.contains('pill') && !e.classList.contains('main'));   // one amber button at a time
     if (e.classList.contains('tile')) { stack.shelf.select(e.dataset.key); return; }
     if (stack) return;                              // a button on the stage: nothing scrolls
     if (focusables().find(x => page.contains(x)) === e) page.scrollTop = 0;   // the first one: show what is above it too
@@ -564,10 +576,10 @@
   };
 
   ToolsUI.init({ el, button, ask, device: () => device,
-    /** An app's name when the store knows it, else its package name. */
+    /** An app's name: the store's, else Android's, else its package name. */
     label(pkg) {
       const c = list && list.cards.find(x => x.entry.package === pkg);
-      return c ? c.entry.name : pkg === device.self ? 'TV Toolbox' : pkg;
+      return c ? c.entry.name : pkg === 'system' ? 'Android' : TV.label(pkg) || pkg;
     },
     /** The Tools shelf. Focus goes to `key`, or stays. */
     shelf(items, key) {

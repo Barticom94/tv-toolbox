@@ -7,7 +7,7 @@
 // from a file, so Android blocks its Home access), fire (a Fire TV), offline (saved copy), nocopy (offline, nothing saved),
 // empty (an empty store), tools (Tools approved), hold (installs wait for app.onProgress/onInstalled from the console, or TV.finish(id) which records the install and answers it),
 // nofile / badfile (health.json missing / not JSON), wired (Ethernet in the network check), vpn (a VPN is on in the network
-// check), neterror (the network check breaks), theme=<name> (a design study from design/themes/).
+// check), stuck (Settings screens won't open), neterror (the network check breaks), theme=<name> (a design study from design/themes/).
 // Tools answers read tools/fixtures/ with fetch, so a Tools preview needs a server whose CSP allows connect-src 'self'
 // (the APK's CSP allows no connections, and the APK never loads this file).
 // Every bridge call is recorded in TV.log.
@@ -39,7 +39,7 @@
     entry('songsterr-tv', 'Songsterr TV', 'Guitar tabs that scroll along with the song.', 'local.adam.tabremote', '0.1.35', 35,
       { icon: ICON('songsterr-tv'), color: '#084E80' }),
     entry('projectivy', 'Projectivy', 'A simpler home screen with just your apps.', 'com.spocky.projengmenu', '4.72', 472, { icon: ICON('projectivy'), color: '#8F3208', setup: true }),
-    entry('just-player', 'Just Player', "Video player for Nuvio's External setting.", 'com.brouken.player', '0.220', 220, { icon: ICON('just-player'), color: '#0A5230' }),
+    entry('just-player', 'Just Player', "Plays videos from Nuvio.", 'com.brouken.player', '0.220', 220, { icon: ICON('just-player'), color: '#0A5230' }),
     entry('example-off', 'Example Radio', 'A made-up app that is turned off.', 'com.example.radio', '2.0', 20),
     entry('example-new', 'Example Games', 'A made-up app that needs a newer TV.', 'com.example.games', '5.1', 51, { minSdk: 35 }),
     entry('nuvio-beta', 'Nuvio (beta)', "Nuvio's newest test build.", 'com.nuvio.tv', '1.1.0-beta.9', 1080, { hidden: true, icon: ICON('nuvio-beta'), color: '#0A3F46' }),
@@ -133,7 +133,7 @@
     },
     uninstall(pkg) { log.push('uninstall ' + pkg); delete installed[pkg]; later(() => app.onResume(), 200); },
     open(pkg) { log.push('open ' + pkg); },
-    openInstallSettings() { log.push('openInstallSettings'); return true; },
+    openInstallSettings() { log.push('openInstallSettings'); return !has('stuck'); },
     openProjectivySettings() {
       log.push('openProjectivySettings');
       later(() => { facts.homeoff = false; app.onResume(); }, 300);   // the user switched Projectivy's accessibility service on there
@@ -144,6 +144,9 @@
       later(() => { facts.slowanim = false; app.onResume(); }, 300);   // the user set the animation scales to 0.5x there
       return true;
     },
+    openAbout() { log.push('openAbout'); return !has('stuck'); },
+    openStorage() { log.push('openStorage'); return true; },
+    label(pkg) { return { 'com.google.android.gms': 'Google Play services', 'com.android.vending': 'Google Play Store' }[pkg] || null; },
     nudge() { log.push('nudge'); },
 
     tool(name, arg) {

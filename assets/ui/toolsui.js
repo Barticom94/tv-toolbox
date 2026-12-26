@@ -2,8 +2,8 @@
 // mean; this file draws them and runs the steps. app.js keeps the focus and the dialog and hands them over in init().
 // Strict CSP: no inline style or handlers. Shell output, package names and check names only go in through textContent.
 (function () {
-  const FAIL = "Couldn't read the details.", CHECKING = 'Checking…', NO_ANSWER = Tools.NO_ANSWER;
-    const TILES = [['health', 'Nuvio check', 'Is every part of Nuvio up?', 'Check'], ['memory', 'Free up memory', 'Close the apps running in the background.', 'Open'],
+  const FAIL = "Couldn't check. Try again.", CHECKING = 'Checking…', NO_ANSWER = Tools.NO_ANSWER;
+    const TILES = [['health', 'Nuvio check', 'Is Nuvio working?', 'Check'], ['memory', 'Free up memory', 'Close the apps you aren\'t using.', 'Open'],
     ['network', 'Network check', 'Speed, router and blocked sites. Takes up to a minute.', 'Check'], ['tidy', 'Restart and tidy', 'Restart the TV, or clear out app caches.', 'Open']];
   // Health rows land as each check finishes; they are shown in this order so they don't jump about between runs.
   const KIND = { 'nuvio-app': 0, service: 1, yours: 2 };
@@ -106,7 +106,7 @@
 
   function home() {
     return TILES.map(t => ({ key: 'tile:' + t[0], name: t[1], glyph: t[0], blurb: t[2], look: { act: 'open', text: t[3], word: '' }, ok: () => open(t[0]) }))
-      .concat({ key: 'expiry', name: 'Stay approved', glyph: 'usb', blurb: expiry ? 'USB debugging stays approved.' : 'Without this, the TV asks again after 7 days.',
+      .concat({ key: 'expiry', name: 'Keep Tools on', glyph: 'usb', blurb: expiry ? 'The TV won\'t ask again.' : 'Stops the TV asking every 7 days.',
         look: { act: !expiry, text: expiry ? 'On' : 'Turn on', detail: expiryNote, word: expiry ? 'On' : 'Off' }, ok: stopExpiry });
   }
 
@@ -118,7 +118,7 @@
       g.value = used;
       left.append(el('p', 'big', `${size(used)} of ${size(m.total)} in use`), g);
     }
-    bar.append(busyButton('Close background apps', 'close', closeApps, mem.busy), kit.button('Never close', 'keep', null, () => open('keep')));
+    bar.append(busyButton('Close other apps', 'close', closeApps, mem.busy), kit.button('Keep some open', 'keep', null, () => open('keep')));
     left.append(bar);
     if (mem.result) left.append(el('p', 'big', mem.result));
     right.append(el('h3', 'title', 'Using the most memory'));
@@ -126,7 +126,7 @@
       const top = m.ok ? Tools.topMemory(m.text, 8) : [];
       if (!top.length) right.append(el('p', 'note', why(m)));
       top.forEach(p => {
-        const pkg = p.name.split(':')[0], r = row(p.name === pkg ? kit.label(pkg) : p.name, size(p.kb * 1024));
+        const pkg = p.name.split(':')[0], r = row(kit.label(pkg), size(p.kb * 1024));
         // never a VPN app: stopping it drops the connection; nor an app with an accessibility service on (force-stopping
         // Projectivy switches off its Home override); nor any app while either list is unknown
         const acc = a11y(), stoppable = mem.apps && mem.apps.includes(pkg) && pkg !== self() && mem.vpn && acc && !mem.vpn.includes(pkg) && !acc.includes(pkg);
@@ -138,7 +138,7 @@
   }
 
   function keepScreen() {
-    const out = [heading('Never close', null, !mem.info)];
+    const out = [heading('Keep open', null, !mem.info)];
     if (!mem.info) return out;
     if (!mem.apps) return out.concat(el('p', 'note', mem.appsFail));
     const grid = el('div', 'grid two');
@@ -171,11 +171,14 @@
 
   function healthScreen() {
     const order = BUILT_IN.concat(health.checks.map(c => c.name));
-    const rank = r => (KIND[r.kind] !== undefined ? KIND[r.kind] : 3) * 1e3 + (order.indexOf(r.name) + 1 || 999);
+    const bad = r => health.running ? 0 : { red: 0, amber: 1, grey: 2, green: 3 }[Tools.rowState(r)];   // problems first, once every row is in
+    const rank = r => bad(r) * 1e5 + (KIND[r.kind] !== undefined ? KIND[r.kind] : 3) * 1e3 + (order.indexOf(r.name) + 1 || 999);
     const grid = el('div', 'grid two');
     health.rows.slice().sort((a, b) => rank(a) - rank(b)).forEach(r => grid.append(checkRow(r)));
     if (health.file) grid.append(mark('grey', health.file === 'missing' ? 'Your checks file is missing.' : "Your checks file can't be read."));
     const out = [heading('Nuvio check', kit.button('Check again', 'again', null, runHealth), health.running), grid];
+    const n = health.rows.filter(r => /red|amber/.test(Tools.rowState(r))).length;
+    if (!health.running && health.rows.length) out[0].append(el('p', 'chip', n ? `${n} problem${n === 1 ? '' : 's'}` : 'All working'));
     return health.error ? out.concat(el('p', 'note', health.error)) : out;
   }
 

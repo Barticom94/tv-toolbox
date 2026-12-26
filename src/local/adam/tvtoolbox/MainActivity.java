@@ -339,6 +339,22 @@ public class MainActivity extends Activity {
             } catch (ActivityNotFoundException e) { return false; }
         }
 
+        private boolean start(String action) {
+            try { startActivity(new Intent(action)); return true; } catch (ActivityNotFoundException | SecurityException e) { return false; }
+        }
+
+        /** The TV's About screen (the build number that turns on Developer options), else Settings itself; false when neither opens. */
+        @JavascriptInterface public boolean openAbout() { return start(Settings.ACTION_DEVICE_INFO_SETTINGS) || start(Settings.ACTION_SETTINGS); }
+
+        /** Where apps can be removed: storage, else Settings itself. */
+        @JavascriptInterface public boolean openStorage() { return start(Settings.ACTION_INTERNAL_STORAGE_SETTINGS) || start(Settings.ACTION_SETTINGS); }
+
+        /** The name Android shows for a package, or null when it isn't installed. */
+        @JavascriptInterface public String label(String pkg) {
+            PackageManager pm = getPackageManager();
+            try { return String.valueOf(pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0))); } catch (PackageManager.NameNotFoundException e) { return null; }
+        }
+
         /** Projectivy's own settings screen; false when it isn't installed or won't open. */
         @JavascriptInterface public boolean openProjectivySettings() {
             try { startActivity(new Intent("tv.projectivy.SETTINGS").setPackage(PROJECTIVY)); return true; }

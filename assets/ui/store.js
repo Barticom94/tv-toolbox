@@ -36,9 +36,9 @@
       case 'install': return row('install', 'Install');
       case 'update': return row('install', 'Update', `${installed.name} → ${fileName(entry, fileFor(entry, device) || {})}`);
       case 'open': case 'newer': return installed.launch ? row('open', 'Open') : row(null, 'Installed');   // no launcher activity: nothing to open
-      case 'foreign': return row('swap', 'Swap', 'From another store');
-      case 'off': return row(null, 'Turned off', device.fireTv ? 'Amazon may have blocked it' : null);
-      default: return row(null, 'Not for this TV');
+      case 'foreign': return row('swap', 'Replace', 'Not installed from TV Toolbox');
+      case 'off': return row(null, 'Turned off', device.fireTv ? 'Amazon may have turned it off' : null);
+      default: return row(null, "Won't work on this TV");
     }
   }
 

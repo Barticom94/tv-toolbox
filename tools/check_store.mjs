@@ -46,10 +46,10 @@ eq('open label', label(e, 'open', inst(), dev), row('open', 'Open'));
 eq('newer label', label(e, 'newer', inst({ code: 1071 }), dev), row('open', 'Open'));
 eq('no launch activity', label(e, 'open', inst({ launch: false }), dev), row(null, 'Installed'));
 eq('no launch activity, newer', label(e, 'newer', inst({ launch: false, code: 1071 }), dev), row(null, 'Installed'));
-eq('foreign label', label(e, 'foreign', inst({ signer: 'bb' }), dev), row('swap', 'Swap', 'From another store'));
-eq('unsupported label', label(e, 'unsupported', undefined, dev), row(null, 'Not for this TV'));
+eq('foreign label', label(e, 'foreign', inst({ signer: 'bb' }), dev), row('swap', 'Replace', 'Not installed from TV Toolbox'));
+eq('unsupported label', label(e, 'unsupported', undefined, dev), row(null, "Won't work on this TV"));
 eq('off text', label(e, 'off', inst({ enabled: false }), dev), row(null, 'Turned off'));
-eq('fire tv off text', label(e, 'off', inst({ enabled: false }), { ...dev, fireTv: true }).detail, 'Amazon may have blocked it');
+eq('fire tv off text', label(e, 'off', inst({ enabled: false }), { ...dev, fireTv: true }).detail, 'Amazon may have turned it off');
 
 // old versions under another package name
 const re = { ...e, replaces: ['com.old.nuvio', 'com.older.nuvio'] };

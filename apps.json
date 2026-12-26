@@ -82,7 +82,7 @@
       "id": "just-player",
       "color": "#0A5230",
       "name": "Just Player",
-      "blurb": "Video player for Nuvio's External setting.",
+      "blurb": "Plays videos from Nuvio.",
       "icon": "icons/just-player.png",
       "package": "com.brouken.player",
       "signer": "3cb97dba57d3d0bc190bae5f1f3a841643bcd9399bc31028ce25775d93d0109d",
